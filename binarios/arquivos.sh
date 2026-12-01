@@ -5,7 +5,7 @@ set -euo pipefail
 # Responsavel por limpeza, recuperacao, transferencia e expurgo de arquivos
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 27/11/2026-01
+# Versao: 01/12/2026-04
 #
 # Variaveis globais esperadas
 CFG_BASE_DIR="${CFG_BASE_DIR:-}"                # Caminho do diretorio da primeira base de dados.
@@ -360,15 +360,15 @@ _validar_padrao_limpeza() {
             return 1
         fi
 
-        # Bloquear padroes com multiplos asteriscos que seriam muito amplos
-        # (ex: *.*.* ou **.* ou *..*)
+        # Bloquear padroes com multiplos asteriscos que seriam muito amplos,
+        # mas APENAS quando nao ha prefixo literal antes do primeiro "*" —
+        # ex.: *.*, *.*.*, **.* (sem prefixo). Padroes com prefixo concreto
+        # (ex.: WRKMUN*.*, NOME*.tar.gz) sao permitidos, pois o prefixo limita
+        # o escopo e evita varrer toda a base.
+        local prefixo_antes="${padrao%%\**}"
         local qtd_asteriscos="${padrao//[^*]/}"
-        if [[ ${#qtd_asteriscos} -gt 1 ]]; then
-            # Permitir apenas padroes como: NOME*.ext ou *.ext (1 asterisco com contexto)
-            # Rejeitar: *.*.* ou **.ext ou *..*
-            if [[ "$padrao" == *"*."*"*"* ]]; then
-                return 1
-            fi
+        if [[ -z "$prefixo_antes" && ${#qtd_asteriscos} -gt 1 ]]; then
+            return 1
         fi
     fi
 
@@ -388,6 +388,7 @@ _limpar_base_especifica() {
     [[ "${modo}" == "automatico" ]] && automatico=1
     local arquivos_temp=()
     local padrao_arquivo
+    local todos=0
 
     # Validar parâmetros
     if [[ -z "${caminho_base}" || -z "${arquivo_lista}" ]]; then
@@ -474,6 +475,16 @@ _limpar_base_especifica() {
             linha_limpa="${linha_limpa%"${linha_limpa##*[![:space:]]}"}"
             [[ -z "$linha_limpa" ]] && continue
             [[ "$linha_limpa" == \#* ]] && continue
+            # Padrao especial: "*" ou "todas" (case-insensitive) significa
+            # "todos os arquivos da base". Tratado separadamente abaixo, com
+            # confirmacao (modo interativo) ou autorizacao por variavel de
+            # ambiente (modo automatico). Nao passa por _validar_padrao_limpeza.
+            local _linha_lower="${linha_limpa,,}"
+            if [[ "$_linha_lower" == "*" || "$_linha_lower" == "todas" || "$_linha_lower" == "todos" ]]; then
+                todos=1
+                _log "AVISO: padrao especial '${linha_limpa}' detectado — todos os arquivos da base serao processados" "${LOG_LIMPA}"
+                continue
+            fi
             # SEGURANCA: validar padrao antes de usa-lo no find/zip/rm. Sem
             # isso, uma linha "*" no limpetmp faria o find casar com todo
             # arquivo da base e o rm -f em lote apagaria dados.
@@ -485,7 +496,33 @@ _limpar_base_especifica() {
         done
     fi
 
-    if (( ${#padroes_validos[@]} == 0 )); then
+    if (( todos == 1 )); then
+        # Autorizacao: modo automatico exige variavel de ambiente; modo
+        # interativo exige confirmacao explicita do usuario.
+        if (( automatico )); then
+            local _auth="${LIMPAR_BASE_TODOS:-}"
+            _auth="${_auth,,}"
+            if [[ "$_auth" != "s" && "$_auth" != "1" && "$_auth" != "sim" && "$_auth" != "yes" ]]; then
+                _log "AVISO: padrao 'todos' detectado em modo automatico, mas LIMPAR_BASE_TODOS nao autorizado — limpeza de todos os arquivos pulada" "${LOG_LIMPA}"
+                return 0
+            fi
+        else
+            _linha
+            _exibir_mensagem_centralizada "${VERMELHO}" "ATENCAO: a lista contem o padrao 'todos'/*."
+            _exibir_mensagem_centralizada "${VERMELHO}" "Todos os arquivos da base serao removidos (com compactacao, se disponivel)."
+            _linha
+            local _conf
+            read -rp "${AMARELO}Confirma a remocao de TODOS os arquivos da base? [S/N]: ${NORMAL}" _conf
+            _conf=$(_sanitizar_entrada "${_conf:-}")
+            _conf="${_conf^^}"
+            if [[ "$_conf" != "S" ]]; then
+                _log "Limpeza (todos) cancelada pelo usuario" "${LOG_LIMPA}"
+                _exibir_mensagem_centralizada "${AMARELO}" "Limpeza cancelada — nenhum arquivo removido"
+                return 0
+            fi
+        fi
+        _log "Limpeza (todos): processando todos os arquivos da base ${caminho_base}" "${LOG_LIMPA}"
+    elif (( ${#padroes_validos[@]} == 0 )); then
         if (( ! automatico )); then
             _linha
             _ok "Limpeza concluida (nada a processar)"
@@ -509,16 +546,22 @@ _limpar_base_especifica() {
     done
     find_args+=( ")" )
 
-    if (( ${#find_args[@]} < 3 )); then
+    if (( todos == 0 && ${#find_args[@]} < 3 )); then
         _log "ERRO: find_args invalido (${#find_args[@]} elementos)" "${LOG_LIMPA}"
         return 1
     fi
 
     local -a arquivos_zip_total=()
     local arquivo
-    while IFS= read -r -d '' arquivo; do
-        arquivos_zip_total+=("$arquivo")
-    done < <(find "${caminho_base:-.}" -maxdepth 1 -type f -mtime +0 "${find_args[@]}" -print0 2>/dev/null)
+    if (( todos == 1 )); then
+        while IFS= read -r -d '' arquivo; do
+            arquivos_zip_total+=("$arquivo")
+        done < <(find "${caminho_base:-.}" -maxdepth 1 -type f -mtime +0 -print0 2>/dev/null)
+    else
+        while IFS= read -r -d '' arquivo; do
+            arquivos_zip_total+=("$arquivo")
+        done < <(find "${caminho_base:-.}" -maxdepth 1 -type f -mtime +0 "${find_args[@]}" -print0 2>/dev/null)
+    fi
 
     local qtd_total="${#arquivos_zip_total[@]}"
     if (( qtd_total == 0 )); then
@@ -532,34 +575,41 @@ _limpar_base_especifica() {
         return 0
     fi
 
-    # Contagem por padrao para o log (sem novo find: fnmatch case-insensitive via minusculas)
-    # Otimizado: pre-compilar lowercase 1x e break no primeiro match (arquivo so conta para 1 padrao)
-    local -A qtd_por_padrao=()
-    local -a padroes_lower=()
-    local nome_base nome_lower padrao_lower i_padrao
-    for padrao in "${padroes_validos[@]}"; do
-        padroes_lower+=("${padrao,,}")
-    done
-    for arquivo in "${arquivos_zip_total[@]}"; do
-        nome_base="${arquivo##*/}"
-        nome_lower="${nome_base,,}"
-        for i_padrao in "${!padroes_lower[@]}"; do
-            padrao_lower="${padroes_lower[$i_padrao]}"
-            # shellcheck disable=SC2053 # glob intencional em $padrao_lower
-            if [[ "$nome_lower" == $padrao_lower ]]; then
-                padrao="${padroes_validos[$i_padrao]}"
-                qtd_por_padrao["$padrao"]=$((${qtd_por_padrao["$padrao"]:-0} + 1))
-                break
+    if (( todos == 1 )); then
+        _log "Processando todos os arquivos da base: ${#arquivos_zip_total[@]} arquivo(s)" "${LOG_LIMPA}"
+        if (( ! automatico )); then
+            _exibir_mensagem_centralizada "${VERDE}" "Processando TODOS os arquivos da base (${#arquivos_zip_total[@]} arquivo(s))"
+        fi
+    else
+        # Contagem por padrao para o log (sem novo find: fnmatch case-insensitive via minusculas)
+        # Otimizado: pre-compilar lowercase 1x e break no primeiro match (arquivo so conta para 1 padrao)
+        local -A qtd_por_padrao=()
+        local -a padroes_lower=()
+        local nome_base nome_lower padrao_lower i_padrao
+        for padrao in "${padroes_validos[@]}"; do
+            padroes_lower+=("${padrao,,}")
+        done
+        for arquivo in "${arquivos_zip_total[@]}"; do
+            nome_base="${arquivo##*/}"
+            nome_lower="${nome_base,,}"
+            for i_padrao in "${!padroes_lower[@]}"; do
+                padrao_lower="${padroes_lower[$i_padrao]}"
+                # shellcheck disable=SC2053 # glob intencional em $padrao_lower
+                if [[ "$nome_lower" == $padrao_lower ]]; then
+                    padrao="${padroes_validos[$i_padrao]}"
+                    qtd_por_padrao["$padrao"]=$((${qtd_por_padrao["$padrao"]:-0} + 1))
+                    break
+                fi
+            done
+        done
+        for padrao in "${!qtd_por_padrao[@]}"; do
+            if (( automatico )); then
+                _log "Processando padrao automatico: ${padrao} (${qtd_por_padrao[$padrao]} arquivo(s))" "${LOG_LIMPA}"
+            else
+                _exibir_mensagem_centralizada "${VERDE}" "Processando padrao: ${AMARELO}${padrao}${NORMAL} (${qtd_por_padrao[$padrao]} arquivo(s))"
             fi
         done
-    done
-    for padrao in "${!qtd_por_padrao[@]}"; do
-        if (( automatico )); then
-            _log "Processando padrao automatico: ${padrao} (${qtd_por_padrao[$padrao]} arquivo(s))" "${LOG_LIMPA}"
-        else
-            _exibir_mensagem_centralizada "${VERDE}" "Processando padrao: ${AMARELO}${padrao}${NORMAL} (${qtd_por_padrao[$padrao]} arquivo(s))"
-        fi
-    done
+    fi
 
     # 1 unico zip (evita reescrever o arquivo central N vezes) + 1 rm em lote
     # $DEFAULT_ZIP sem aspas para suportar flags (ex: "zip -j")
@@ -2105,14 +2155,20 @@ _executar_expurgador_lista_dirs() {
         return 0
     fi
 
-    # Extensoes alvo do expurgo. Edite esta lista para incluir ou alterar o que
-    # e excluido. Padrao "todas": apaga qualquer tipo de arquivo com mais de
-    # LIM_PADIR_DIAS dias. Outro valor restringe o find aos tipos listados
-    # (ponto opcional, minusculas ou maiusculas).
-    # local -a extensoes_limpar=("todas")
-    local -a extensoes_limpar=("txt" "xml" "err")
-    # local -a extensoes_limpar=("DAT" "IDX" "bak" "log" "tmp" "jnl")
-    # local -a extensoes_limpar=()   # vazio equivale a "todas"
+    # Extensoes alvo do expurgo. Padrao: VAZIO = "todas" (qualquer tipo de
+    # arquivo com mais de LIM_PADIR_DIAS dias e' apagado). Para restringir,
+    # defina a variavel de ambiente LIMPADIR_EXTENSOES com uma lista separada
+    # por espacos e/ou virgulas (ponto opcional, minusculas ou maiusculas);
+    # os valores "todas" ou "*" tambem significam "todos os tipos".
+    # Exemplos:
+    #   LIMPADIR_EXTENSOES="txt xml err"   -> so txt, xml e err
+    #   LIMPADIR_EXTENSOES="dat,idx"       -> so dat e idx
+    #   LIMPADIR_EXTENSOES="" (ou nao definida) -> todos os tipos
+    local -a extensoes_limpar=()
+    if [[ -n "${LIMPADIR_EXTENSOES:-}" ]]; then
+        local _exts_norm="${LIMPADIR_EXTENSOES//,/ }"
+        read -ra extensoes_limpar <<< "$_exts_norm" || true
+    fi
 
     # Monta o filtro do find: ( -iname "*.dat" -o -iname "*.idx" ).
     # O agrupamento e obrigatorio — sem ele o -o faz o -print -delete

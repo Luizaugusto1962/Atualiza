@@ -628,7 +628,9 @@ LISTA limpadir (diretorios extras):
  * Um diretorio absoluto por linha; linhas em branco e comentadas
    com # sao ignoradas
  * Criterio: mais de 30 dias (LIM_PADIR_DIAS)
- * Extensoes alvo Padrao: txt, xml, err (definido em arquivos.sh)
+ * Extensoes alvo Padrao: todas (qualquer tipo de arquivo); restrinja com
+   a variavel de ambiente LIMPADIR_EXTENSOES (lista separada por espacos
+   e/ou virgulas; "todas" ou "*" = todos os tipos)
  * A remocao e IRREVERSIVEL e inclui *.dat e *.idx
  * O sistema mostra a contagem por extensao e pede confirmacao
 
@@ -638,8 +640,8 @@ PROBLEMA: "Diretorio nao encontrado ou inseguro"
 SOLUCAO: O caminho nao existe ou e a raiz; confira o .config
 
 PROBLEMA: O expurgador do limpadir nao apagou nada
-SOLUCAO: Os arquivos tem menos de 30 dias ou a extensao nao esta
-         na lista de extensoes alvo
+SOLUCAO: Os arquivos tem menos de 30 dias, ou a variavel
+         LIMPADIR_EXTENSOES restringe a extensoes que nao casam
 
 ---------------------------------------------------------------
 [MENU_RECUPERACAO]
@@ -871,6 +873,12 @@ SOLUCAO: Use prefixo ou sufixo concreto (ex: NOME*, *.tmp)
 PROBLEMA: A limpeza nao removeu nada
 SOLUCAO: Os temporarios ainda nao tem 24 horas de modificacao,
          ou os padroes nao casam com os arquivos da base
+
+PROBLEMA: Padrao "*" ou "*.*" rejeitado
+SOLUCAO: Por seguranca, padroes amplos demais sao rejeitados. Use padroes
+         concretos (ex.: *.tmp, temp*) ou o padrao especial "todas"/"*"
+         para apagar todos os arquivos (requer confirmacao interativa ou a
+         variavel de ambiente LIMPAR_BASE_TODOS=s em modo automatico).
 
 ---------------------------------------------------------------
 [MENU_TRANSFERENCIA]
