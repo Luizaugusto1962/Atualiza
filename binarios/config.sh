@@ -6,7 +6,7 @@ set -euo pipefail
 # Padroes e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 05/11/2026-01
+# Versao: 03/12/2026-01
 #
 # DEPENDENCIAS DE CARGA (principal.sh): este modulo e sourced DEPOIS de
 # utils.sh, de onde vem _garantir_diretorio usado por _configurar_diretorios.
@@ -23,7 +23,6 @@ debugado="${debugado:-}"
 # Arrays para registro e limpeza de variaveis
 declare -a REGISTRO_VARIAVEIS=()
 declare -A _REGISTRO_MAPA=()
-declare VAR_CONTADOR_REGISTRO=0
 
 # =============================================================================
 # SISTEMA DE REGISTRO DE VARIAVEIS
@@ -84,7 +83,6 @@ _register_var() {
     # Registrar para limpeza posterior
     REGISTRO_VARIAVEIS+=("$nome_var")
     _REGISTRO_MAPA["$nome_var"]=1
-    ((VAR_CONTADOR_REGISTRO++)) || true
 
     return 0
 }
@@ -121,8 +119,6 @@ declare -A _MAPA_VARIAVEIS=(
     ["CFG_BASE_DIR"]="CAMINHOS"
     ["CFG_BASE_DIR2"]="CAMINHOS"
     ["CFG_BASE_DIR3"]="CAMINHOS"
-    ["DEFAULT_CONFIG_DIR"]="CAMINHOS"
-    ["DEFAULT_LIBS_DIR"]="CAMINHOS"
     ["DEFAULT_LOGS_DIR"]="CAMINHOS"
     ["DEFAULT_BACKUP_DIR"]="CAMINHOS"
     ["DEFAULT_BASEBACKUP_DIR"]="CAMINHOS"
@@ -135,7 +131,6 @@ declare -A _MAPA_VARIAVEIS=(
     ["UMADATA"]="CAMINHOS"
     ["E_EXEC"]="CAMINHOS"
     ["T_TELAS"]="CAMINHOS"
-    ["X_XML"]="CAMINHOS"
 
     # BIBLIOTECA
     ["SAVATU"]="BIBLIOTECA"
@@ -184,7 +179,6 @@ declare -A _MAPA_VARIAVEIS=(
     # LOGS
     ["LOG_ATU"]="LOGS"
     ["LOG_LIMPA"]="LOGS"
-    ["LOG_TMP"]="LOGS"
 )
 
 # =============================================================================
@@ -573,7 +567,6 @@ _limpar_estado_variaveis() {
     # Limpar arrays
     REGISTRO_VARIAVEIS=()
     _REGISTRO_MAPA=()
-    unset -v VAR_CONTADOR_REGISTRO 2>/dev/null || true
 
     # Higiene de caches/estado interno de utils.sh (nao entram em REGISTRO_VARIAVEIS)
     # _JUTIL_* e arquivos.sh: cache de validacao do REBUILD e contadores do lote.
@@ -615,9 +608,7 @@ _limpeza_emergencia() {
 _inicializar_sistema_variaveis() {
     REGISTRO_VARIAVEIS=()
     _REGISTRO_MAPA=()
-    VAR_CONTADOR_REGISTRO=0
     _inicializar_variaveis_sistema
-    _register_var "SISTEMA_VARIAVEIS_INICIALIZADO" "true" "SISTEMA"
 }
 
 # Resetar estado do sistema

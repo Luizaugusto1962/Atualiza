@@ -6,7 +6,7 @@ set -euo pipefail
 # Padroes e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 21/10/2026-01
+# Versao: 03/12/2026-01
 
 # =============================================================================
 # Definir diretorio de trabalho
@@ -227,8 +227,6 @@ DEFAULT_LINES="${DEFAULT_LINES:-24}"                           # Altura padrao d
 # =============================================================================
 # DIRETORIOS PADRAO
 # =============================================================================
-DEFAULT_CONFIG_DIR="${DEFAULT_CONFIG_DIR:-${SCRIPT_DIR}/configuracoes}"
-DEFAULT_LIBS_DIR="${DEFAULT_LIBS_DIR:-${SCRIPT_DIR}/binarios}"
 DEFAULT_LOGS_DIR="${DEFAULT_LOGS_DIR:-${SCRIPT_DIR}/logs}"
 DEFAULT_BACKUP_DIR="${DEFAULT_BACKUP_DIR:-${SCRIPT_DIR}/backups/anterior}"
 DEFAULT_BASEBACKUP_DIR="${DEFAULT_BASEBACKUP_DIR:-${SCRIPT_DIR}/backups/base}"
@@ -286,7 +284,6 @@ ACESSO_OFF="${ACESSO_OFF:-${RAIZ}/portalsav/atualiza}"
 # =============================================================================
 LOG_ATU="${LOG_ATU:-${DEFAULT_LOGS_DIR}/atualiza.$(date +"%Y-%m-%d").log}"
 LOG_LIMPA="${LOG_LIMPA:-${DEFAULT_LOGS_DIR}/limpando.$(date +"%Y-%m-%d").log}"
-LOG_TMP="${LOG_TMP:-${DEFAULT_LOGS_DIR}/}"
 
 # Data atual formatada
 UMADATA="${UMADATA:-$(date +"%d-%m-%Y_%H%M%S")}"
@@ -359,13 +356,13 @@ export PERM_DIR_SECURE PERM_FILE_PRIVATE PERM_FILE_EXEC
 export HASH_ALGORITHM MAX_LOGIN_ATTEMPTS
 export DEFAULT_READ_TIMEOUT DEFAULT_PRESS_TIMEOUT SSH_ALIVE_INTERVAL SSH_ALIVE_COUNT
 export DEFAULT_COLUMNS DEFAULT_LINES
-export DEFAULT_BACKUP_DIR DEFAULT_LOGS_DIR DEFAULT_CONFIG_DIR DEFAULT_LIBS_DIR
+export DEFAULT_BACKUP_DIR DEFAULT_LOGS_DIR
 export DEFAULT_BIBLIOTECA_DIR DEFAULT_BIBLIOTECA_ATUAL_DIR DEFAULT_BASEBACKUP_DIR
 export DEFAULT_PROGS_DIR DEFAULT_PROGS_ATUAL_DIR DEFAULT_ENVIA_DIR
 export DESTINO_SERVER DESTINO_BIBLIOTECA
 export DEFAULT_TAR DEFAULT_UNZIP DEFAULT_ZIP DEFAULT_FIND
 export SAVISC ISCCLIENT JUTIL REBUILD
-export LOG_ATU LOG_LIMPA LOG_TMP UMADATA compilado debugado
+export LOG_ATU LOG_LIMPA UMADATA compilado debugado
 export MAX_PROGRAMAS_SELECIONADOS EXTENSAO_CLASS EXTENSAO_TELAS VERSAO
 export C_JUTIL_PARALELO C_JUTIL_SEQUENCIAL C_JUTIL_PROGRESSO C_LOG_LINHAS
 export C_BACKUP_TESTE_INTEGRIDADE C_BACKUP_ESPACO_RATIO C_ZIP_NIVEL
