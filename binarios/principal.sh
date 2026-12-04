@@ -40,7 +40,7 @@ export SCRIPT_DIR LIBS_DIR CFG_DIR PERM_DIR_SECURE DEFAULT_LOGS_DIR
 # =============================================================================
 # CONTROLE DE VERSAO DO SISTEMA.
 # =============================================================================
-declare -rx UPDATE="13/11/26"
+declare -rx UPDATE="04/12/26"
 
 # =============================================================================
 # INICIALIZACAO DE DIRETORIOS (bootstrap pre-modulos)

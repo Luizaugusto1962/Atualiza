@@ -5,7 +5,7 @@ set -euo pipefail
 # Responsavel por limpeza, recuperacao, transferencia e expurgo de arquivos
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 01/12/2026-04
+# Versao: 04/12/2026-01
 #
 # Variaveis globais esperadas
 CFG_BASE_DIR="${CFG_BASE_DIR:-}"                # Caminho do diretorio da primeira base de dados.
@@ -780,7 +780,12 @@ _recuperar_todos_arquivos() {
 # "${arr[@]}" direto: em Bash 4.0/4.1 (Ubuntu 10.04/12.04) expandir array vazio
 # sob set -u aborta o shell. Mesma razao dos guards ${x[@]+"${x[@]}"} no PIDS_JUTIL.
 local -a data_ext=()
-if declare -p DATA_EXTENSIONS 2>/dev/null | grep -q 'declare -a'; then
+# Sem pipe para grep -q: sob pipefail o `declare -p` pode receber SIGPIPE
+# (141) e derrubar o pipeline mesmo quando o match e encontrado. Mesmo
+# padrao de config.sh:_is_var_readonly, com prefixo em vez de grep.
+local data_ext_decl
+data_ext_decl="$(declare -p DATA_EXTENSIONS 2>/dev/null)" || data_ext_decl=""
+if [[ "${data_ext_decl}" == declare\ -a* ]]; then
     if (( ${#DATA_EXTENSIONS[@]} > 0 )); then
         data_ext=("${DATA_EXTENSIONS[@]}")
     fi
