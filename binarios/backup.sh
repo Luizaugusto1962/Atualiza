@@ -65,13 +65,13 @@ _validar_pre_backup() {
         _erro "Erro interno: nome da variavel nao informado em _validar_pre_backup"
         return 1
     fi
-    
+
     # Validar que o nome da variável é um identificador bash válido
     if [[ ! "$var_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
         _erro "Erro interno: nome de variavel invalido: ${var_name}"
         return 1
     fi
-    
+
     # Compatibilidade: local -n exige Bash 4.4+; ${!var} funciona em 4.2+
  #   local _base_ref="${!1}"
     local _base_ref="${!var_name:-}"
@@ -105,7 +105,7 @@ _validar_pre_backup() {
             _erro "CFG_BASE_DIR nao configurado"
             _aguardar 3
             return 1
-        fi    
+        fi
         _base_ref="${RAIZ}${CFG_BASE_DIR}"
     fi
 
@@ -114,7 +114,7 @@ _validar_pre_backup() {
         _erro "Erro interno: base de trabalho vazia apos selecao"
         return 1
     fi
-    
+
     # SEGURANÇA: Validar caminho da base contra traversal
     if ! _validar_caminho_seguro "$_base_ref"; then
         _erro "Caminho da base invalido ou malicioso: ${_base_ref}"
@@ -140,13 +140,13 @@ _validar_pre_backup() {
         _aguardar 3
         return 1
     fi
-    
+
     if ! _validar_caminho_seguro "$DEFAULT_BASEBACKUP_DIR"; then
         _erro "Diretorio de backup invalido ou malicioso: ${DEFAULT_BASEBACKUP_DIR}"
         _aguardar 3
         return 1
     fi
-    
+
     # Verificar se o diretorio de backup existe
     if [[ ! -d "$DEFAULT_BASEBACKUP_DIR" ]]; then
         _exibir_mensagem_centralizada "${AMARELO}" "Diretorio de backups em $DEFAULT_BASEBACKUP_DIR nao encontrado..."
