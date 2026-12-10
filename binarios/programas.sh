@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 17/11/2026-01
+# Versao: 10/12/2026-01
 #
 
 # Variaveis globais esperadas
@@ -915,12 +915,19 @@ _processar_atualizacao_pacotes() {
 
     # Extrair nomes dos programas dos arquivos descompactados e fazer backup dos antigos
     local -A programas_encontrados=()
-    local nome_base programa
+    local -A prefixos_backup=()
+    local nome_base programa prefixo_backup
     local f_pacote
     for f_pacote in *."${EXTENSAO_CLASS}" *."${EXTENSAO_TELAS}"; do
         [[ -e "$f_pacote" ]] || continue
         nome_base="${f_pacote%%.*}"
         programas_encontrados["$nome_base"]=1
+        # Nome do backup usa os 6 primeiros caracteres para agrupar
+        # variantes/complementos (ex.: ADVA01 e ADVA01E -> ADVA01-anterior.zip).
+        prefixo_backup="${nome_base:0:6}"
+        if [[ -n "$prefixo_backup" ]]; then
+            prefixos_backup["$prefixo_backup"]=1
+        fi
     done
 
     if (( ${#programas_encontrados[@]} == 0 )); then
@@ -937,8 +944,9 @@ _processar_atualizacao_pacotes() {
     _linha
 
     # Backup dos programas antigos (preserva arquivos atuais em E_EXEC/T_TELAS)
-    for programa in "${!programas_encontrados[@]}"; do
-        if ! _backup_programa_antigo "${programa}"; then
+    # Agrupa pelo prefixo de 6 caracteres para cobrir complementos (ex.: ADVA01E).
+    for prefixo_backup in "${!prefixos_backup[@]}"; do
+        if ! _backup_programa_antigo "${prefixo_backup}"; then
             _cleanupAtualizacao
             return 1
         fi
