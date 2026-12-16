@@ -6,7 +6,7 @@ set -euo pipefail
 # Padroes e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 28/11/2026-01
+# Versao: 16/12/2026-01
 #
 # DEPENDENCIAS DE CARGA (principal.sh): este modulo e sourced DEPOIS de
 # constantes.sh (PERM_DIR_SECURE, DEFAULT_*) e ANTES de config.sh, porque
@@ -593,15 +593,17 @@ _validar_backup_entradas_seguras() {
         cmd_listar=("${DEFAULT_UNZIP:-unzip}" -Z1 "$arquivo_backup")
     fi
 
-    # Streaming: sem carregar a lista inteira em memoria. O pipeline roda em
-    # condicao de "if" (suprime o set -e) e PIPESTATUS[0] diferencia lister
-    # ilegivel (1) de entrada insegura encontrada pelo grep (0+1).
+    # Lista as entradas e checa em dois passos (sem pipe com grep -q, que sob
+    # pipefail tem race de SIGPIPE/PIPESTATUS). Prioridade: entrada insegura
+    # encontrada -> erro explicito; listador falhou sem achar inseguro -> falha
+    # fechado (arquivo ilegivel).
+    local listagem=""
     local rc_listador=0
-    if "${cmd_listar[@]}" 2>/dev/null | grep -qE '(^|/)\.\.(/|$)|^/|^[A-Za-z]:[\\/]'; then
+    listagem="$("${cmd_listar[@]}" 2>/dev/null)" || rc_listador=$?
+    if grep -qE '(^|/)\.\.(/|$)|^/|^[A-Za-z]:[\\/]' <<< "$listagem"; then
         _erro "Pacote contem entradas inseguras (path traversal ou caminho absoluto): ${arquivo_backup}"
         return 1
     fi
-    rc_listador="${PIPESTATUS[0]}"
     if (( rc_listador != 0 )); then
         return 1
     fi
@@ -1293,7 +1295,7 @@ _enviar_chave_para_servidor() {
         _erro "ssh-copy-id desta maquina nao aceita -p (OpenSSH antigo): ele cairia na porta 22 e travaria ali."
         _msg "  Envie a chave pela porta ${SSH_PORTA} direto:"
         _msg "  ssh -p ${SSH_PORTA} ${SSH_USUARIO}@${SSH_SERV} 'cat >> ~/.ssh/authorized_keys' < ${SSH_CHAVE_PUB}"
-        return 0
+        return 1
     fi
     if grep -qE '\-o' <<< "$uso_ssh_copy_id"; then
         # Cache direto: chamar sem $() (sem fork de subshell) e ler a variavel.
@@ -1307,14 +1309,15 @@ _enviar_chave_para_servidor() {
     if "${ssh_copy_cmd[@]}"; then
         _ok "Chave enviada com sucesso!"
         _ok "A partir de agora a conexao sera feita sem senha."
+        return 0
     else
         _erro "Falha ao enviar a chave. Verifique:"
         _msg "  - Se o servidor esta acessivel: ssh -p $SSH_PORTA ${SSH_USUARIO}@${SSH_SERV}"
         _msg "  - Se o usuario '${SSH_USUARIO}' existe no servidor"
         _msg "  - Se a senha informada esta correta"
         _aviso "Sera solicitada a senha do usuario '${SSH_USUARIO}' no servidor."
+        return 1
     fi
-    return 0
 }
 
 # -------------------------------------------------------------------------

@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 13/11/2026-01
+# Versao: 16/12/2026-01
 # Autor: Luiz Augusto
 #
 
@@ -809,7 +809,11 @@ _menu_configurar_ssh() {
 
     case "${ENVIAR}" in
         [sS]|[sS][iI][mM])
-            _enviar_chave_para_servidor
+            if ! _enviar_chave_para_servidor; then
+                _aviso "Chave nao enviada. O teste de conexao sem senha foi ignorado."
+                _aguardar_tecla
+                return 1
+            fi
             ;;
         *)
             _linha
