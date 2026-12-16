@@ -14,7 +14,7 @@ set -euo pipefail
 # utils.sh (bloco "CAMINHOS E DIRETORIOS"). Nao recriar aqui.
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 17/11/2026-01
+# Versao: 16/12/2026-01
 #
 
 CHAVE="${DEFAULT_CHAVE_SSH:-}"
@@ -205,32 +205,12 @@ _montar_cmd_ssh() {
 }
 
 # Regex de elemento que dispensa aspas (caminho de chave/path tipico).
-# Usado por _proteger_arg_shell e por _juntar_comando.
+# Usado por _juntar_comando.
 _RE_ARG_SHELL_SEGURO='^[A-Za-z0-9@%_+=:,./-]+$'
 
-# Protege um argumento para uso dentro de string interpretada por shell
-# (caso do rsync -e). Elementos simples passam nus; os demais vao entre aspas
-# simples POSIX com escape de ' embutida. Equivale ao %q para os casos reais
-# (caminho de chave com espacos ou $).
-# Uso: _proteger_arg_shell <texto>  (imprime o texto protegido)
-# PARIDADE: publica o resultado em _PROTEGIDO (sem subshell); o printf e so
-# conveniencia para chamador de terminal. Quem precisa do valor sem fork deve
-# chamar assim — o caso de _juntar_comando, em loop.
-_proteger_arg_shell() {
-    local _texto="${1:-}"
-
-    if [[ "$_texto" =~ $_RE_ARG_SHELL_SEGURO ]]; then
-        _PROTEGIDO="$_texto"
-    else
-        # Aspas simples: ' vira '\'' (fecha, escapa, reabre)
-        _PROTEGIDO="'${_texto//\'/\'\\\'\'}'"
-    fi
-    printf '%s' "$_PROTEGIDO"
-    return 0
-}
 
 # Junta um array de comando em uma unica string para o rsync -e (que exige
-# string, nao array). Usa SEMPRE as aspas simples POSIX de _proteger_arg_shell.
+# string, nao array). Usa SEMPRE as aspas simples POSIX (mesma regra do loop inline abaixo).
 # Uso: _juntar_comando <elemento...>
 #
 # Antes havia dois caminhos: `printf %q` em Bash 4.4+ e aspas POSIX em 4.0-4.2.
@@ -238,7 +218,7 @@ _proteger_arg_shell() {
 # (ANSI-C quoting), que dash/sh nao interpreta, e o rsync entrega o valor de -e
 # a um shell. Em Ubuntu 10.04/12.04 o /bin/sh e dash, entao o caminho %q quebrava
 # justamente onde o fallback funcionaria. Agora so existe o caminho seguro.
-# PERFORMANCE: a protecao roda inline (mesma regra de _proteger_arg_shell), sem
+# PERFORMANCE: a protecao roda inline (mesma regra de _RE_ARG_SHELL_SEGURO), sem
 # `$(...)` por elemento. O array tem ~9-11 itens e o subshell custava ~0,8 ms
 # por elemento medido no alvo de teste — mais que todo o resto da funcao junto.
 # SEGURANCA: sem eval/indirecao — recebe os elementos ja expandidos pelo

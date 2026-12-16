@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 10/12/2026-01
+# Versao: 16/12/2026-01
 #
 
 # Variaveis globais esperadas
@@ -1204,33 +1204,6 @@ _arquivar_zips_progs_dir() {
     return 0
 }
 
-# Obtem data de modificacao do arquivo
-_obter_data_arquivo() {
-    local arquivo="${1:-}" # Nome do arquivo
-    if [[ -f "${E_EXEC}/${arquivo}" ]]; then
-        # Inicializadas vazias: se AMBOS os "stat" falharem (corrida em que o
-        # arquivo some entre o "-f" e o stat, ou stat sem "-c"), data_formatada
-        # nunca era atribuida e o [[ -n "$data_formatada" ]] abaixo disparava
-        # "unbound variable" sob set -u, abortando o programa inteiro.
-        local data_modificacao="" data_formatada=""
-        data_modificacao=$(stat -c %y "${E_EXEC}/${arquivo}" 2>/dev/null)
-        if [[ -n "$data_modificacao" ]]; then
-            # Reformatacao "AAAA-MM-DD HH:MM:SS..." -> "DD/MM/AAAA HH:MM:SS" via substring (sem fork de date)
-            data_formatada="${data_modificacao:8:2}/${data_modificacao:5:2}/${data_modificacao:0:4} ${data_modificacao:11:8}"
-        else
-            # Fallback para sistemas sem stat GNU (data epoch em segundos)
-            local epoch
-            epoch=$(stat -f %m "${E_EXEC}/${arquivo}" 2>/dev/null)
-            if [[ -n "$epoch" ]]; then
-                data_formatada=$(date -d "@${epoch}" +"%d/%m/%Y %H:%M:%S" 2>/dev/null || true)
-            fi
-        fi
-        if [[ -n "$data_formatada" ]]; then
-            _exibir_mensagem_centralizada "${VERDE}" "Nome do programa: ${arquivo}"
-            _exibir_mensagem_centralizada "${AMARELO}" "Data do programa: ${data_formatada}"
-        fi
-    fi
-}
 
 # Obtem datas de varios arquivos com 1 "stat" para o lote (GNU) em vez de
 # 1 fork por arquivo. Mantem o fallback por arquivo para BSD/sstat.

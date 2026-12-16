@@ -6,7 +6,7 @@ set -euo pipefail
 # Padroes e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 03/12/2026-01
+# Versao: 16/12/2026-01
 #
 # DEPENDENCIAS DE CARGA (principal.sh): este modulo e sourced DEPOIS de
 # utils.sh, de onde vem _garantir_diretorio usado por _configurar_diretorios.
@@ -537,14 +537,6 @@ _configurar_ambiente() {
     fi
 }
 
-# Navegar para o diretorio de ferramentas
-_ir_para_tools() {
-    if ! cd "${SCRIPT_DIR}"; then
-        _erro "Ao acessar o diretorio %s\n" "${SCRIPT_DIR}" >&2
-        return 1
-    fi
-    return 0
-}
 
 # =============================================================================
 # SISTEMA DE LIMPEZA DE VARIAVEIS

@@ -5,7 +5,7 @@ set -euo pipefail
 # Responsavel por limpeza, recuperacao, transferencia e expurgo de arquivos
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 04/12/2026-01
+# Versao: 16/12/2026-01
 #
 # Variaveis globais esperadas
 CFG_BASE_DIR="${CFG_BASE_DIR:-}"                # Caminho do diretorio da primeira base de dados.
@@ -120,22 +120,6 @@ _limpar_cache_eh_link() {
     _EH_LINK_CACHE=()
 }
 
-# Mata PIDs de jutil ainda ativos e esvazia o rastreador. Segura sob set -u e
-# sem efeito colateral quando o array esta vazio.
-_limpar_pids_jutil() {
-    if [[ ${#PIDS_JUTIL[@]} -eq 0 ]]; then
-        return 0
-    fi
-
-    local pid
-    for pid in "${PIDS_JUTIL[@]}"; do
-        if kill -0 "$pid" 2>/dev/null; then
-            kill "$pid" 2>/dev/null || true
-        fi
-    done
-    PIDS_JUTIL=()
-    return 0
-}
 
 # =============================================================================
 # FUNCOES AUXILIARES

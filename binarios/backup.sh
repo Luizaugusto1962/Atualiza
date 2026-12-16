@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 16/11/2026-01
+# Versao: 16/12/2026-01
 
 # Variaveis globais esperadas
 CFG_BASE_DIR="${CFG_BASE_DIR:-}"                # Caminho do diretorio base principal.
@@ -760,31 +760,6 @@ _selecionar_backup() {
 # tambem e programas.sh, que carrega DEPOIS deste modulo, e a regra de
 # dependencia da MODULOS_CARREGAR exige apontar para frente. Ver utils.sh.
 
-# Resolve o diretorio base de destino a partir do nome do arquivo de backup
-# Formato do nome: ${CFG_EMPRESA}_${tipo}_${base_dir}_${data}.zip
-# Retorna: 0 se encontrou base, 1 se fallback para CFG_BASE_DIR
-_resolver_base_restauracao() {
-    local arquivo_backup="${1:-}"
-    local nome_arquivo resto sufixo base_dir_name base_var base
-
-    nome_arquivo="${arquivo_backup##*/}"
-    resto="${nome_arquivo#"${CFG_EMPRESA}_"}"
-    sufixo="${resto##*_}"
-    sufixo="${sufixo%.zip}"
-    base_dir_name="${resto%_"${sufixo}"}"
-    base_dir_name="${base_dir_name#*_}"
-
-    for base_var in "CFG_BASE_DIR" "CFG_BASE_DIR2" "CFG_BASE_DIR3"; do
-        base="${!base_var}"
-        if [[ -n "$base" && "${base##*/}" == "${base_dir_name}" ]]; then
-            printf '%s\n' "${RAIZ}${base}"
-            return 0
-        fi
-    done
-
-    printf '%s\n' "${RAIZ}${CFG_BASE_DIR}"
-    return 1
-}
 
 # Rotaciona arquivos existentes na base antes de sobrescrever (backup de seguranca)
 _rotacionar_arquivos_base() {

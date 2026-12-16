@@ -6,7 +6,7 @@ set -euo pipefail
 # Padroes e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 16/12/2026-01
+# Versao: 16/12/2026-02
 #
 # DEPENDENCIAS DE CARGA (principal.sh): este modulo e sourced DEPOIS de
 # constantes.sh (PERM_DIR_SECURE, DEFAULT_*) e ANTES de config.sh, porque
@@ -193,32 +193,6 @@ _exibir_mensagem_direita() {
     printf "%s%*s%s%s\n" "${cor}" "${posicao_inicio}" "" "$mensagem" "${NORMAL}"
 }
 
-_exibir_mensagem_corrida() {
-    local cor="${1:-}"
-    local mensagem="${2:-}"
-    local largura_terminal largura_mensagem posicao_inicio
-    local i
-
-    # Obter largura do terminal com fallback seguro
-    largura_terminal="$COLUMNS"
-
-    largura_mensagem=${#mensagem}
-    posicao_inicio=$(( (largura_terminal - largura_mensagem) / 2 ))
-
-    # Garante posição mínima não negativa
-    if [[ "$posicao_inicio" -lt 0 ]]; then
-        posicao_inicio=0
-    fi
-# Imprimir espaços iniciais para centralizar
-    printf "%*s" "${posicao_inicio}" ""
-
-    # Loop para imprimir cada letra com efeito de digitação
-    for ((i=0; i<${#mensagem}; i++)); do
-        printf "%s%s%s" "${cor}" "${mensagem:$i:1}" "${NORMAL}"
-        sleep 0.05
-    done
-    printf "\n"
-}
 
 # Cria linha horizontal com caractere especificado
 # Parametros: $1=caractere (opcional, padrao='-') $2=cor (opcional)
