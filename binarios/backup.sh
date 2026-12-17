@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 16/12/2026-01
+# Versao: 17/12/2026-01
 
 # Variaveis globais esperadas
 CFG_BASE_DIR="${CFG_BASE_DIR:-}"                # Caminho do diretorio base principal.
@@ -1027,7 +1027,21 @@ _enviar_backup() {
 
 # Envia backup para servidor (wrapper)
 _enviar_backup_servidor() {
-    _enviar_backup "${1:-}" "servidor"
+    local nome_backup="${1:-}"
+
+    # Modo offline: move o backup para CFG_PORTALSAV em vez de enviar ao servidor
+    if [[ "${CFG_OFFLINE:-}" == "s" || "${CFG_OFFLINE:-}" == "S" ]]; then
+        _mover_backup_offline "$nome_backup"
+        return
+    fi
+
+    if ! _offline_valido; then
+        _offline_erro "envio de backup para servidor"
+        _aguardar_tecla
+        return 1
+    fi
+
+    _enviar_backup "$nome_backup" "servidor"
 }
 
 # Envia backup via rede (wrapper)
