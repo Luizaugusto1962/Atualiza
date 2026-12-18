@@ -1,19 +1,18 @@
 # ARCHITECTURE — Sistema SAV `Atualiza`
 
-> Fonte: leitura direta dos módulos em `binarios/` + `atualiza.sh`/`principal.sh`, com
-> apoio de `graphify-out/GRAPH_REPORT.md` (1 comunidade por módulo, hubs em `menus.sh`).
+> Fonte: leitura direta dos módulos em `binarios/` + `atualiza.sh`/`principal.sh`.
 > As seções §5 e §6 (comportamento de extração e recepção compartilhada) vêm de
 > **medição com os binários do alvo** (Info-ZIP `zip` 3.0 / `unzip` 6.00), não de leitura de código.
 >
 > **Nota de proveniência (honestidade do graph):**
-> `gitnexus://repo/Atualiza/context` OK; `clusters` e `processes` retornam **vazios**
-> (`modules: []`, `processes: []` — 0 execution flows no índice).
-> `query()` retorna vazio (FTS degradado no Windows) e `cypher` só expõe arestas
-> `CONTAINS` (File→File, Doc→Seção). Ou seja: **não há top-5 processos no graph para
-> traçar via `process/{name}`**. Os fluxos abaixo foram reconstruídos por leitura
-> direta do código e validados contra o relatório graphify.
-> O índice (74 símbolos / 66 relacionamentos) é anterior aos commits `721c108`,
-> `029be9b` e `ea2fe57` — não reflete o código atual.
+> O índice GitNexus deste repo está **stale**: `clusters` e `processes` retornam **vazios**
+> (`modules: []`, `processes: []` — 0 execution flows) e `query()` não rankeia (FTS degradado
+> no Windows). Não há top-5 processos no graph para traçar via `process/{name}`.
+> O relatório `graphify-out/GRAPH_REPORT.md` que esta seção usava como apoio **não existe mais**
+> no repositório. Os fluxos abaixo foram reconstruídos por leitura direta do código e
+> reconferidos contra o fonte em 18/12/2026.
+> Para o grafo voltar a servir, rode `node .gitnexus/run.cjs analyze --index-only` da raiz —
+> enquanto isso, **este arquivo e `binarios/` são a referência**.
 
 ## 1. Visão geral
 
@@ -41,15 +40,15 @@ Três entry points, um binário lógico:
 | # | Área | Módulo(s) | Responsabilidade |
 |---|------|-----------|------------------|
 | 0 | Entry / Bootstrap | `atualiza.sh`, `principal.sh` | `case` de args, `SCRIPT_DIR/LIBS_DIR`, criação inline dos 3 diretórios de bootstrap (anterior aos módulos), `MODULOS_CARREGAR`, `_main`, `_inicializar_sistema`, traps `EXIT/INT/TERM/HUP` |
-| 1 | Fundação | `constantes.sh`, `config.sh`, `utils.sh` | Defaults (`DEFAULT_*`, `DESTINO_*`, `SAVISC/REBUILD`, `C_JUTIL_*`, bloco `ARQUIVO_ZIP_ATU`/`ATU_*`), `_carregar_config_seguro`, `REGISTRO_VARIAVEIS`, `_encerrar_programa/_resetando/_limpeza_emergencia`, `_msg/_ok/_aviso/_erro/_log`, cores `tput`, `_check_instalado`, `_ssh_aceitar_novo`, `_executar_expurgador_diario`, **helpers compartilhados `_offline_valido`/`_offline_erro`, `_validar_backup_entradas_seguras` e `_garantir_diretorio` (§5)** |
+| 1 | Fundação | `constantes.sh`, `utils.sh`, `config.sh` | Defaults (`DEFAULT_*`, `DESTINO_*`, `SAVISC/REBUILD`, `C_JUTIL_*`, bloco `ARQUIVO_ZIP_ATU`/`ATU_*`), `_carregar_config_seguro`, `REGISTRO_VARIAVEIS`, `_encerrar_programa/_resetando/_limpeza_emergencia`, `_msg/_ok/_aviso/_erro/_log`, cores `tput`, `_check_instalado`, `_ssh_aceitar_novo`, `_executar_expurgador_diario`, **helpers compartilhados `_offline_valido`/`_offline_erro`, `_validar_backup_entradas_seguras` e `_garantir_diretorio` (§5)** |
 | 2 | Segurança / Identidade | `auth.sh`, `cadastro.sh`, `setup.sh` | `_login` (3 tentativas + rate limiting em `.tentativas_login`, hash `algoritmo$salt$hash` com salt, `.senhas` 0600), `_hash_senha`/`_hash_senha_simples` + allowlist de algoritmo, `_alterar_senha [usuario]`, `_cadastrar_usuario`, `_validar_config_file` antes de carregar `.config`, `_validar_ssh`, `_ssh_contexto` |
 | 3 | Transporte | `vaievem.sh` (+ `utils.sh` SSH) | `_validar_destino_ssh` (toda op. arquivo passa por `_validar_caminho_seguro`/`_garantir_diretorio` em `utils.sh`), `_montar_cmd_ssh/scp`, `_receber_scp`, `_enviar_rsync(_lote)`, `_baixar_programas_vaievem`, `_baixar_biblioteca_sincroniza`, `_enviar_arquivo_multi`; `_ssh_aceitar_novo` em vez de `StrictHostKeyChecking` inline; fallback senha/sem chave |
 | 4 | Domínio IsCOBOL | `programas.sh`, `biblioteca.sh` | Programas: online/offline/pacote, `_solicitar_programas_atualizacao` (limite 6), `_validar_pre_requisitos_atualizacao` (**portão de pacote**, §5), `_backup_programa_antigo`, `_processar_atualizacao_programas` (**restrição AGENTS.md — com exceção registrada**, ver abaixo), `_processar_reversao_programas`; Biblioteca: `_salvar_atualizacao_biblioteca` (**portão único** dos 3 fluxos, §5), `_executar_atualizacao_biblioteca` → `trans_pc/` |
 | 5 | Operações de arquivo | `arquivos.sh`, `backup.sh`, `baixar.sh`, `sistema.sh` | `arquivos.sh`: expurgo, jutil/rebuild em lote (ondas de N jobs + `wait $pid`, `C_JUTIL_PARALELO=1` default), `_listar_logs`; `backup.sh`: completo/incremental/multi-padrão, `_enviar_backup_{servidor,rede,avulso}`; `baixar.sh`: self-update online/offline (`GITHUB_UPDATE_URL`), `_limpar_recepcao_atualizacao` (§6), `_voltar_sh_anterior`; `sistema.sh`: versões Linux/IsCOBOL, `_carregar_versao_seguro` (whitelist + `^[0-9]+$`), `_manutencao_setup` |
-| 6 | Interação | `menus.sh`, `help.sh`, `lembrete.sh`, `variaveis.sh` | `_principal` + submenus (god nodes graphify: `_ler_opcao_menu`, `_exibir_cabecalho_menu`, `_principal` com 14 arestas), ajuda `M/H/Q`, `manual.txt` paginado, lembrete/notas de entrada, `_consultar_variaveis` tabular |
+| 6 | Interação | `menus.sh`, `help.sh`, `lembrete.sh`, `variaveis.sh` | `_principal` (menu raiz: 1 Atualizar Programa(s), 2 Atualizar Biblioteca, 3 Rotinas de Backup, 4 Gerenciar Arquivos, 5 Ferramentas, 9 Sistema de Ajuda, 0 Sair) + 19 submenus `_menu_*`, ajuda `M/H/Q`, `manual.txt` paginado, lembrete/notas de entrada, `_consultar_variaveis` tabular |
 
 Ordem de carga (`principal.sh:MODULOS_CARREGAR`) — dependência só para frente:
-`constantes → config → utils → auth → lembrete → vaievem → sistema → baixar →
+`constantes → utils → config → auth → lembrete → vaievem → sistema → baixar →
 arquivos → backup → programas → biblioteca → help → variaveis → menus`.
 
 > **Consequência prática:** helper usado por dois módulos mora no de **menor índice**
@@ -57,10 +56,15 @@ arquivos → backup → programas → biblioteca → help → variaveis → menu
 > `utils.sh` quando `programas.sh` (índice 11, depois de `backup.sh` no 10) passou a
 > precisar dela. Mover preservou o nome, então nenhum call site mudou
 > (`backup.sh` usa o alias `_validar_zip_entradas_seguras`).
+>
+> `utils.sh` é o **segundo** módulo, não o terceiro: `config.sh:_configurar_diretorios` e
+> `auth.sh` (que roda no próprio `source`) dependem de `_garantir_diretorio`, que vive em
+> `utils.sh`. Ver §7.
 
 Diretórios runtime (`constantes.sh`): `configuracoes/ (.config/.senhas/.versao)`,
 `logs/`, `backups/{anterior,base}`, `biblioteca/{atual,anterior}`,
-`programas/{atual,anterior}`, `enviar/`, destinos remotos `/u/varejo/man/`,
+`programas/{atual,anterior}`, `enviar/`, `portalsav/atualiza/` (`CFG_PORTALSAV` — recepção
+compartilhada, §6), destinos remotos `/u/varejo/man/`,
 `/u/varejo/trans_pc/`, toolchain `${RAIZ}/savisc/iscobol/bin/` (`jutil`, `iscclient`).
 
 ## 3. Fluxos de execução principais
@@ -94,8 +98,12 @@ ou conferência em `CFG_PORTALSAV` → **`_salvar_atualizacao_biblioteca`** (sub
 presença **e** §5 dos pacotes) → `_processar_atualizacao_biblioteca` (tar de backup) →
 `_executar_atualizacao_biblioteca` (grava `VERSAOANT`, move `*.zip`→`*.bkp`) →
 `unzip -o -d "${principal_local}"` → `trans_pc/`.
-Backup → `_executar_backup[_completo|_incremental|_multiplos_padroes]` →
-`_enviar_backup_{servidor,rede,avulso}` (`enviabackup`, `portalsav/`).
+Backup → `menus.sh:_menu_tipo_backup` define o modo (`completo` | `incremental`) →
+`_executar_backup` → `_executar_backup_arquivo` (em background) → `_coletar_arquivos_backup` →
+`_compactar_backup`; ou `_executar_backup_multiplos_padroes` para vários padrões.
+Envio → `_enviar_backup_{servidor,rede,avulso}` (`enviabackup`, `portalsav/`).
+Restauração → `_restaurar_backup` → `_restaurar_backup_completo` ou
+`_restaurar_arquivo_especifico` — ambos passam pelo portão de entradas do ZIP (§5).
 Reversão de biblioteca → `_reverter_biblioteca` →
 `_selecionar_backup_biblioteca_reversao` (lista numerada dos backups de
 `biblioteca/anterior/`, ordenada por versão — o usuário escolhe o backup, não
@@ -104,18 +112,20 @@ digita a versão) → `_reverter_biblioteca_completa` ou
 Arquivos → expurgo/`limpetmp`/`variosarquivos`/`indexar` → `_executar_jutil` em lote → `_listar_logs`.
 
 ### F5 — Self-update + Ferramentas (menu 5, `baixar.sh`/`sistema.sh`)
-`_atualizar_online` (zip do GitHub → `<zip>.part` → promoção atômica → `_atualizando`)
+`baixar.sh:_executar_update` decide o caminho pela flag `Offline`: `_atualizar_online`
+(zip do GitHub → `<zip>.part` → promoção atômica → `_atualizando`)
 vs `_atualizar_offline` (pacote local em `${CFG_PORTALSAV}/${ATU_DIR_TEMP}`).
-`_atualizando`: `_coletar_backups` → localiza o ZIP → `unzip -t` → extrai com `-j` em
-`$ATU_DIR_STAGING` → valida `bash -n` de tudo → instala → `_limpar_recepcao_atualizacao` (§6).
+`_atualizando`: `_coletar_backups` → localiza o ZIP → **portão de entradas (§5)** →
+`unzip -t` → extrai com `-j` em `$ATU_DIR_STAGING` → valida `bash -n` de tudo → instala →
+`_limpar_recepcao_atualizacao` (§6).
 Rollback por `_voltar_sh_anterior`. Ferramentas: `_mostrar_versao_{iscobol,linux}`,
 `_mostrar_parametros` (lê `.versao`), `_manutencao_setup`.
 
-## 4. `CFG_OFFLINE` — um valor, cinco comportamentos
+## 4. `CFG_OFFLINE` — um valor, seis portões de decisão
 
 `CFG_OFFLINE` vem de `Offline` no `.config` (`constantes.sh`), valor `s`/`n`. A validação é
 `_offline_valido` (`utils.sh`), que aceita só `^[sn]$`. Sem ela, cada módulo testava por
-conta própria e errava de um jeito — as duas falhas concretas, já corrigidas:
+conta própria e errava de um jeito — as falhas concretas, já corrigidas:
 
 | Call site | Antes (valor vazio/`S`/lixo) | Agora |
 |---|---|---|
@@ -123,8 +133,19 @@ conta própria e errava de um jeito — as duas falhas concretas, já corrigidas
 | `biblioteca.sh:_atualizar_transpc` | pulava o aviso **e a checagem de espaço**, caía em `_baixar_biblioteca_sincroniza` → **rede** | aborta com mensagem |
 | `biblioteca.sh:_atualizar_biblioteca_offline` | `if` sem `else` → função caía no fim e **retornava 0 sem fazer nada** | aborta com mensagem |
 | `programas.sh:_atualizar_programa_pacote` | teste `-n && == "s"` falhava → `_baixar_pacotes_vaievem` → **rede** num menu usado por estar off-line | aborta com mensagem |
-| `backup.sh:_enviar_backup_avulso` | `_aviso` e nenhuma ação | mantido (ali não agir é o certo) |
-| `programas.sh:_atualizar_programa_online` | `== "s"` cru | mantido: cair no online é a intenção do menu |
+| `backup.sh:_enviar_backup_avulso` | `case` próprio; valor inválido caía no `else` com aviso genérico | `_offline_valido` → aborta (bugfix de 17/12/2026) |
+| `backup.sh:_enviar_backup_servidor` | não tinha modo offline | `s`/`S` move o backup para `CFG_PORTALSAV` em vez de enviar ao servidor (17/12/2026) |
+
+Dois call sites **não** usam o helper, e a diferença é deliberada ou conhecida:
+
+| Call site | Teste | Consequência |
+|---|---|---|
+| `programas.sh:_atualizar_programa_online` | `== "s"` cru | com `s` avisa e não faz nada; com valor inválido (`S`, lixo) **não** aborta e segue para o fluxo online |
+| `backup.sh:_enviar_backup_servidor` (ramo offline) | `== "s" \|\| == "S"` cru | aceita `S` maiúsculo, que `_offline_valido` rejeita — divergência conhecida, não harmonizada |
+
+E um terceiro grupo, **informativo** (não decide fluxo): `sistema.sh` lê
+`"${CFG_OFFLINE:-n}"` para exibir "Servidor OFF", marcar a internet como "não verificada"
+e pular a checagem de IP externo.
 
 ## 5. Portões de validação de pacote — comportamento medido do extrator
 
@@ -153,6 +174,11 @@ Portões hoje:
 | `biblioteca.sh:_salvar_atualizacao_biblioteca` | os 3 fluxos de update de biblioteca | adicionado em `ea2fe57` |
 | `biblioteca.sh:_reverter_biblioteca_completa` / `:_reverter_programa_especifico_biblioteca` | reversão, extrai em `/` | pré-existente |
 | `programas.sh:_validar_pre_requisitos_atualizacao` | update de programas e de pacotes | adicionado em `029be9b` |
+| `backup.sh:_restaurar_backup_completo` / `:_restaurar_arquivo_especifico` | restauração de backup (via o alias `_validar_zip_entradas_seguras`) | pré-existente (`92c61a2`) |
+| `baixar.sh:_expandir_backups_zip` / `:_atualizando` | self-update: pacote baixado e pacote de instalação | adicionado em `1d105e8` |
+
+> `_validar_backup_entradas_seguras` é **uma** função só, em `utils.sh`; todo portão
+> acima é um call site dela (ou do alias `_validar_zip_entradas_seguras`).
 
 > **Restricao e excecao.** `AGENTS.md` proibe alterar fluxo/saida/arquivos de
 > `_processar_atualizacao_programas`. O guard de `programas.sh` foi adicionado **com
@@ -275,7 +301,7 @@ flowchart TB
     subgraph Fundacao["Fundação"]
         K[constantes.sh<br/>DEFAULT_*, DESTINO_*, SAVISC/REBUILD<br/>C_JUTIL_*, ARQUIVO_ZIP_ATU/ATU_*, LOG_*]
         CFG[config.sh<br/>_carregar_configuracoes<br/>_validar_config_file<br/>_encerrar_programa]
-        U[utils.sh<br/>_msg/_log, _check_instalado<br/>_ssh_aceitar_novo, _executar_expurgador_diario<br/>_offline_valido, _validar_backup_entradas_seguras]
+        U[utils.sh<br/>_msg/_log, _check_instalado<br/>_ssh_aceitar_novo, _executar_expurgador_diario<br/>_offline_valido, _validar_backup_entradas_seguras<br/>_garantir_diretorio, _validar_caminho_seguro]
     end
 
     subgraph Seguranca["Segurança"]
@@ -299,7 +325,7 @@ flowchart TB
     end
 
     subgraph UI["Interação"]
-        M[menus.sh<br/>_principal + submenus<br/>god nodes do graph]
+        M[menus.sh<br/>_principal + 19 submenus<br/>6 opções + Sair]
         H[help.sh + lembrete.sh + variaveis.sh<br/>manual, notas, consulta]
     end
 
@@ -318,14 +344,15 @@ flowchart TB
     BX <--> V
     PRG -->|publica| DEST1[(/u/varejo/man/)]
     BIB -->|publica| DEST2[(/u/varejo/trans_pc/)]
-    K --> CFG --> U --> V
+    K --> U --> CFG --> V
     U -.->|valida entradas| PRG
     U -.->|valida entradas| BIB
 ```
 
 ## 9. Cobertura de teste
 
-Doze suítes, todas sem TTY, todas com `set -euo pipefail`:
+Doze suítes, todas sem TTY, todas com `set -euo pipefail` — números conferidos em
+18/12/2026 contra `bash testes/run_all.sh`:
 
 | Suíte | Módulo | Checks |
 |---|---|---|
@@ -333,14 +360,15 @@ Doze suítes, todas sem TTY, todas com `set -euo pipefail`:
 | `testes/test_auth.sh` | `auth.sh` (source isolado) | 63 |
 | `testes/test_utils.sh` | `utils.sh` (source isolado) | 80 |
 | `testes/test_programas.sh` | `programas.sh` (source isolado) | 22 |
-| `testes/test_biblioteca.sh` | `biblioteca.sh` (source isolado) | 38 |
-| `testes/test_backup.sh` | `backup.sh` (source isolado) | 35 |
+| `testes/test_biblioteca.sh` | `biblioteca.sh` (source isolado) | 43 |
+| `testes/test_backup.sh` | `backup.sh` (source isolado) | 43 |
 | `testes/test_baixar.sh` | `baixar.sh` (source isolado) | 37 |
 | `testes/test_constantes.sh` | `constantes.sh` (source isolado) | 38 |
 | `testes/test_config.sh` | `config.sh` (source isolado) | 45 |
 | `testes/test_arquivos.sh` | `arquivos.sh` (source isolado) | 42 |
-| `testes/test_vaievem.sh` | `vaievem.sh` (source isolado) | 52 |
+| `testes/test_vaievem.sh` | `vaievem.sh` (source isolado) | 40 |
 | `testes/test_principal.sh` | `principal.sh` (ordem de carga + fluxo) | 49 |
+| **Total** | | **518** |
 
 `testes/run_all.sh` é o runner: descobre as suítes por glob, roda todas em
 sequência e imprime o resumo por suíte mais as falhas detalhadas (sai com 1 se
@@ -350,8 +378,9 @@ o objetivo é rodar todas as suítes mesmo quando uma falha, para o relatório
 mostrar o estado completo em vez de parar no primeiro problema.
 
 Não há suíte para `setup.sh`, `cadastro.sh`, `help.sh`, `lembrete.sh`, `menus.sh`
-e `variaveis.sh` — os seis restantes são de apresentação, sem lógica de decisão
-isolável — nem `bats`/`trunk`. Mudança de segurança nesses módulos ainda
+e `variaveis.sh`: `setup.sh` e `cadastro.sh` são entry points de configuração (sem harness
+próprio), os outros quatro são de apresentação, sem lógica de decisão isolável — nem
+`bats`/`trunk`. Mudança de segurança nesses módulos ainda
 exige harness descartável **rodado também contra `git show HEAD:<arquivo>`** — é
 isso que distingue regressão real de teste que passa nos dois códigos.
 `test_sistema.sh` é o modelo para adicionar uma treze: `source` do módulo +
@@ -422,8 +451,10 @@ carregado.
 - Rodar `gitnexus analyze --pdg` (ou ao menos re-`analyze`) para tentar extrair
   `CALLS` Bash → `processes`/`clusters`; hoje só há `CONTAINS`.
 - Reparar FTS no Windows (`analyze --repair-fts` + VC++ Redist/OpenSSL 3) para `query()` voltar a rankear.
-- `graphify-out/GRAPH_REPORT.md` é a melhor aproximação atual das comunidades —
-  1 comunidade por módulo, hubs em `menus.sh`, sem ciclos de import.
-- `README.md` **não** é fonte confiável: cita `move_dir.sh` (removido), um `docs/` inexistente,
-  "20 scripts" em `binarios/` (são 18 `.sh`, 15 no `MODULOS_CARREGAR`) e três suítes que não
-  existem. Este arquivo e `binarios/` são a referência.
+- O `graphify-out/GRAPH_REPORT.md` (1 comunidade por módulo, hubs em `menus.sh`) **não existe
+  mais no repositório** — a leitura de comunidades foi refeita por leitura direta do código e
+  está nas §2 e §8 deste arquivo.
+- `README.md` foi refeito em 07/12/2026 (`7f3a66d`) e hoje está alinhado ao código: 18 `.sh`
+  em `binarios/` (15 no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 518 checks.
+  Ainda assim, este arquivo e `binarios/` continuam sendo a referência — o `README` resume,
+  não descreve fluxo.

@@ -29,6 +29,8 @@ atualiza/
 └── cspell.json        # Configuração de spell checker
 ```
 
+Os diretórios de runtime (`logs/`, `backups/`, `biblioteca/`, `programas/`, `enviar/`, `portalsav/`) são criados em execução e não aparecem na árvore — ver *Configuração*.
+
 ## Módulos
 
 O sistema é composto por módulos independentes em `binarios/`, carregados via `source` por `principal.sh` em **escopo global e ordem fixa** (`MODULOS_CARREGAR`). A ordem importa: uma função só pode ser chamada por um módulo que carregue depois dela.
@@ -70,10 +72,10 @@ constantes → utils → config → auth → lembrete → vaievem → sistema �
 
 ## Segurança
 
-- Senhas armazenadas como **SHA-256 com salt** (nunca em texto plano), formato `algoritmo$salt$hash`
+- Senhas armazenadas como **SHA-256 com salt** (nunca em texto plano), formato `algoritmo$salt$hash` — o algoritmo vem do próprio registro (`HASH_ALGORITHM`, default `sha256sum`) e passa por allowlist (`sha256sum`, `sha512sum`, `sha1sum`, `md5sum`, `b2sum`)
 - Arquivo `.senhas` com permissão `0600`
-- Rate limiting: bloqueio temporário após 3 tentativas falhas
-- Parser único do `.config` com **lista de chaves bloqueadas** (`PATH`, `IFS`, `HOME`, `BASH_*`, `LD_*`, `LC_*` e toda chave iniciada por `_`) — sem ela, uma linha `PATH=/tmp/evil` sequestrava o interpretador
+- Rate limiting: bloqueio de 5 minutos após 3 tentativas falhas (`MAX_LOGIN_ATTEMPTS`, `C_BLOQUEIO_LOGIN`)
+- Parser único do `.config` com **lista de chaves bloqueadas** (`PATH`, `IFS`, `CDPATH`, `GLOBIGNORE`, `ENV`, `TMPDIR`/`TMP`/`TEMP`, `HOME`, `SHELL`, `BASH_ENV`, `BASHOPTS`, `SHELLOPTS`, `BASH_*`, `LD_*`, `LC_*`, `LANG`, `LANGUAGE`, `PS1`–`PS4`, `HISTFILE`, `HISTSIZE`, `MAIL`/`MAILPATH`, `TZ`, `SHELL_SCRIPT` e toda chave iniciada por `_`) — sem ela, uma linha `PATH=/tmp/evil` sequestrava o interpretador
 - Validação de entradas de pacote antes de extrair: rejeita `../`, caminho absoluto e `C:\`
 - `_garantir_diretorio` é a porta única de criação/validação de diretório; o modo `recriar` recusa qualquer diretório compartilhado
 - `CFG_PORTALSAV` é diretório compartilhado — nunca `rm -rf` no topo dele
@@ -94,6 +96,20 @@ O diretório `configuracoes/` armazena:
 
 `.config` e `.versao` são arquivos de runtime: rodar `--setup` localmente os cria como untracked. **Não commite.**
 
+Além de `configuracoes/`, o sistema usa estes diretórios de runtime — criados pelo `--setup` ou pelo programa, **não versionados** (o git só os enxergaria se passarem a conter arquivos que não casem com o `.gitignore`):
+
+| Variável | Caminho padrão | Uso |
+|---|---|---|
+| `DEFAULT_LOGS_DIR` | `logs/` | log diário do sistema |
+| `DEFAULT_BACKUP_DIR` | `backups/anterior/` | backup dos scripts antes de sobrescrita |
+| `DEFAULT_BASEBACKUP_DIR` | `backups/base/` | backups gerados pela rotina de backup |
+| `DEFAULT_BIBLIOTECA_ATUAL_DIR` | `biblioteca/atual/` | versão corrente da biblioteca |
+| `DEFAULT_BIBLIOTECA_DIR` | `biblioteca/anterior/` | versões anteriores, usadas na reversão |
+| `DEFAULT_PROGS_ATUAL_DIR` | `programas/atual/` | programas compilados vigentes |
+| `DEFAULT_PROGS_DIR` | `programas/anterior/` | backups de programas, usados na reversão |
+| `DEFAULT_ENVIA_DIR` | `enviar/` | arquivos avulsos aguardando envio |
+| `CFG_PORTALSAV` | `portalsav/atualiza/` | recepção compartilhada (§6 do `ARCHITECTURE.md`) — nunca `rm -rf` no topo |
+
 Registro de variável nova = tocar três lugares: o default em `constantes.sh`, o writer em `setup.sh` e a exibição em `variaveis.sh`.
 
 ## Testes
@@ -101,7 +117,7 @@ Registro de variável nova = tocar três lugares: o default em `constantes.sh`, 
 Suítes isoladas por módulo, sem TTY e sem rede. Cada uma faz `source` do módulo sob teste com stubs e conta as verificações:
 
 ```bash
-bash testes/run_all.sh          # todas as suítes + resumo (530 checks)
+bash testes/run_all.sh          # todas as suítes + resumo (518 checks)
 bash testes/test_sistema.sh     # sistema.sh    — parser do .versao e IP interno
 bash testes/test_auth.sh        # auth.sh       — rate limit, hash, .senhas
 bash testes/test_utils.sh       # utils.sh      — caminhos, diretorios, pacotes, ssh
@@ -132,11 +148,11 @@ O `run_all.sh` aceita `-v` (saída completa), `-o` (só as suítes que falharam)
 | test_constantes.sh | 38 | Parser do `.config`, chaves bloqueadas por segurança |
 | test_config.sh | 45 | Scanner do `.config`, registro e limpeza de variáveis |
 | test_arquivos.sh | 42 | Padrão de limpeza, detecção de link duro, base de trabalho |
-| test_vaievem.sh | 52 | Destino/origem SSH, quoting POSIX de argumento, staging |
+| test_vaievem.sh | 40 | Destino/origem SSH, quoting POSIX de argumento, staging |
 | test_principal.sh | 49 | Ordem de carga dos 15 módulos (cadeia) e fluxo do `_main` |
-| **Total** | **530** | |
+| **Total** | **518** | |
 
-Não há suíte para `setup.sh`, `cadastro.sh`, `help.sh`, `lembrete.sh`, `menus.sh` e `variaveis.sh` — os seis restantes são de apresentação, sem lógica de decisão isolável.
+Não há suíte para `setup.sh`, `cadastro.sh`, `help.sh`, `lembrete.sh`, `menus.sh` e `variaveis.sh`: `setup.sh` e `cadastro.sh` são entry points de configuração (sem harness próprio), os outros quatro são de apresentação, sem lógica de decisão isolável.
 
 ### As suítes não estão versionadas
 
@@ -160,7 +176,7 @@ O Git Bash serve para `bash -n` e `git`, mas não tem `zip`.
   - Há 2 avisos SC2154 conhecidos em `setup.sh` (`acessossh`/`chavessh`, atribuídas indiretamente — falsos positivos).
 - **Suítes**: `bash testes/run_all.sh` — obrigatório antes de concluir uma mudança.
 
-Não há `trunk`, `bats` nem CI neste repositório. `package.json` declara `husky` + `lint-staged` + `prettier`, mas não há `.husky/` instalado e o arquivo é **JSON inválido** (dois objetos colados) — não tente rodar `npm install`/`lint-staged`. Formatação de shell é manual: indentação de 4 espaços.
+Não há `trunk`, `bats` nem CI neste repositório. `package.json` declara `husky` + `lint-staged` + `prettier`, mas não há `.husky/` instalado e o repo **não invoca** essas ferramentas — não rode `npm install`/`lint-staged` esperando efeito. Formatação de shell é manual: indentação de 4 espaços.
 
 ## Armadilhas de `set -e`
 
@@ -190,5 +206,5 @@ Não há `trunk`, `bats` nem CI neste repositório. `package.json` declara `husk
 
 - Só 44 arquivos são rastreados; alguns são entulho já commitado (`A.dat`, `OK1.dat`, `fix_backup.ps1`, `fix_backup.py`, `fix_rename.ps1`).
 - `.gitignore` não afeta arquivo já rastreado.
-- `opencode_ori.json` (ignorado) tem uma **API key em texto puro** — nunca copie essa chave para outro lugar.
+- `opencode.json` (ignorado por `*.json`, não rastreado) tem uma **API key em texto puro** — nunca copie essa chave para outro lugar.
 - `.vscode/sftp.json` é rastreado e carrega `host`, `username` e `remotePath` do servidor de deploy.
