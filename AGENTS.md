@@ -32,7 +32,7 @@ A ordem do `MODULOS_CARREGAR` não é estética: **uma função só pode ser cha
 ```bash
 bash -n binarios/<modulo>.sh
 shellcheck -S warning binarios/<modulo>.sh   # hoje só há 2 SC2154 conhecidos (setup.sh, falsos positivos — ver "Ambiente Windows")
-bash testes/run_all.sh                      # TODAS as suítes + resumo (530 checks); roda sem TTY
+bash testes/run_all.sh                      # TODAS as suítes + resumo (518 checks); roda sem TTY
 bash testes/test_sistema.sh                  # suíte de sistema.sh (16 checks); roda sem TTY
 bash testes/test_auth.sh                     # suíte de auth.sh (63 checks); roda sem TTY
 bash testes/test_utils.sh                    # suíte de utils.sh (80 checks); roda sem TTY
@@ -43,13 +43,13 @@ bash testes/test_baixar.sh                   # suíte de baixar.sh (37 checks); 
 bash testes/test_constantes.sh               # suíte de constantes.sh (38 checks); roda sem TTY
 bash testes/test_config.sh                   # suíte de config.sh (45 checks); roda sem TTY
 bash testes/test_arquivos.sh                 # suíte de arquivos.sh (42 checks); roda sem TTY
-bash testes/test_vaievem.sh                  # suíte de vaievem.sh (52 checks); roda sem TTY
+bash testes/test_vaievem.sh                  # suíte de vaievem.sh (40 checks); roda sem TTY
 bash testes/test_principal.sh                # suíte de principal.sh (49 checks); roda sem TTY
 ```
 
-- **Doze** suítes, todas com `set -euo pipefail` e sem TTY, todas passando (530 checks). Não há `bats`, `trunk` nem CI — o runner é `testes/run_all.sh`. `shellcheck` e `shfmt` estão instalados no Windows (winget) mas o repo não os invoca em script.
+- **Doze** suítes, todas com `set -euo pipefail` e sem TTY, todas passando (518 checks). Não há `bats`, `trunk` nem CI — o runner é `testes/run_all.sh`. `shellcheck` e `shfmt` estão instalados no Windows (winget) mas o repo não os invoca em script.
 - **`testes/run_all.sh` é o runner**: descobre as suítes por glob (`testes/test_*.sh`), roda todas em sequência e imprime o resumo por suíte + as falhas detalhadas; sai com 1 se alguma falhar. Opções: `-v` (saída completa), `-o` (só as que falharam), `-k <filtro>` (só as que casam com o filtro). Ele **não** usa `set -e` de propósito: o objetivo é rodar todas as suítes mesmo quando uma falha, para o relatório mostrar o estado completo.
-- **Ainda não há suíte para `setup.sh`, `cadastro.sh`, `help.sh`, `lembrete.sh`, `menus.sh` e `variaveis.sh`** — os seis restantes são de apresentação, sem lógica de decisão isolável. Mudança de segurança nesses módulos ainda exige harness próprio (throwaway, fora do repo) e ele **precisa ser rodado também contra o `git show HEAD:<arquivo>`** para provar que o teste falha no código antigo — um teste que passa nos dois não é regressão.
+- **Ainda não há suíte para `setup.sh`, `cadastro.sh`, `help.sh`, `lembrete.sh`, `menus.sh` e `variaveis.sh`** — `setup.sh` e `cadastro.sh` são entry points de configuração (sem harness próprio), os outros quatro são de apresentação, sem lógica de decisão isolável. Mudança de segurança nesses módulos ainda exige harness próprio (throwaway, fora do repo) e ele **precisa ser rodado também contra o `git show HEAD:<arquivo>`** para provar que o teste falha no código antigo — um teste que passa nos dois não é regressão.
 - **`testes/test_principal.sh` é o "harness de carga" que o AGENTS.md exige antes de mexer na ordem**: ele extrai a ordem do `MODULOS_CARREGAR` **do fonte** (nunca de uma cópia hardcoded), confere a cadeia estática (chamada em tempo de source apontando para módulo já carregado) e carrega os 15 módulos na ordem extraída num sandbox, conferindo a cadeia a cada passo. Contra `fac4885^` (quando `utils.sh` ainda era o terceiro) ele acusa exatamente 3 checks: a posição de `utils.sh`, a de `config.sh` e a ausência de `_garantir_diretorio` em `utils.sh`.
 - **A cadeia tem 3 referências conhecidas para trás** (`constantes.sh` → `_encerrar_programa`, de `config.sh`), todas atrás do guard "sourced vs executed" — `constantes.sh` nunca é executado direto. A suíte exige que **qualquer nova** referência para trás apareça na lista; se alguém corrigir as três, é só remover a linha da lista.
 - Todas as suítes seguem o modelo de `test_sistema.sh`: `source` do módulo + stubs + contador `falhas`. Os diretórios "protegidos" usados nos testes são clones em `mktemp -d` — em especial `SCRIPT_DIR`, que **nunca** pode apontar para o repo de verdade (o modo `recriar` faria `rm -rf` nele se a proteção regredisse).
@@ -57,7 +57,7 @@ bash testes/test_principal.sh                # suíte de principal.sh (49 checks
 - **`testes/test_biblioteca.sh` não exercita o caminho feliz da extração**: `_reverter_biblioteca_completa` extrai em `/`, então o pacote malicioso do teste usa a entrada absoluta `/tmp/atualiza_suite_sentinel.txt` — se a validação regredisse, o arquivo apareceria no `/tmp` e o teste falharia. É uma troca deliberada: segurança primeiro.
 - **Suíte que roda contra código antigo precisa degradar, não abortar**: as suítes definem stubs de fallback (`return 127`) para as funções que podem não existir em versões antigas do módulo. Sem isso, o `command not found` derruba a suíte no meio (set -e) e o relatório fica incompleto — veja a seção "Armadilhas de `set -e`" mais abaixo.
 - **`testes/test_constantes.sh` roda o parser em sub-shell**: contra um parser antigo (sem a lista de chaves bloqueadas), a sobrescrita de `PATH`/`BASHOPTS` contaminaria o shell do teste — inclusive a própria limpeza (`rm` deixa de ser encontrado). No sub-shell o dano morre com ele.
-- `package.json` declara `husky` + `lint-staged` + `prettier`, mas **não há `.husky/` instalado** e o arquivo **é JSON inválido** (dois objetos `{...}` colados — `ConvertFrom-Json` falha na linha 8). Não tente rodar `npm install`/`lint-staged`: quebra. Formatação de shell é manual: indentação de 4 espaços.
+- `package.json` declara `husky` + `lint-staged` + `prettier`, mas **não há `.husky/` instalado** e o repo **não invoca** essas ferramentas — o arquivo é JSON válido, o problema é outro: nada no fluxo do repo depende dele. Não rode `npm install`/`lint-staged` esperando efeito. Formatação de shell é manual: indentação de 4 espaços.
 - Um módulo novo precisa ser **adicionado a `MODULOS_CARREGAR`** e ao `principal.sh`, senão o programa nem carrega.
 - Ao mover uma função entre módulos, `bash -n` **não** acha erro — o erro só aparece em runtime. Confira os call sites com `grep` e rode as suítes.
 
@@ -102,7 +102,7 @@ bash testes/test_principal.sh                # suíte de principal.sh (49 checks
 
 ## Flags e arquivos de estado
 
-- **`CFG_OFFLINE` (`.config` → `Offline`)**: validar com `_offline_valido`, nunca com `[[ "$CFG_OFFLINE" =~ ^[sn]$ ]]` seguido de `if` sem `else`. O bug histórico era duplo: o `if` sem `else` deixava a função retornar 0 **sem fazer nada** (`biblioteca.sh:_atualizar_biblioteca_offline`), e em menus com `else` o valor inválido caía no ramo de **descarga pela rede** (`_atualizar_transpc`, `programas.sh:_atualizar_programa_pacote`). Quatro call sites usam o helper hoje: `baixar.sh:_executar_update`, `biblioteca.sh:_atualizar_transpc`, `biblioteca.sh:_atualizar_biblioteca_offline`, `programas.sh:_atualizar_programa_pacote`. `backup.sh:_enviar_backup_avulso` mantém o `else` com `_aviso` (ali não agir é o certo). `programas.sh:_atualizar_programa_online` mantém `== "s"` cru: ali cair no online é a intenção do menu.
+- **`CFG_OFFLINE` (`.config` → `Offline`)**: validar com `_offline_valido`, nunca com `[[ "$CFG_OFFLINE" =~ ^[sn]$ ]]` seguido de `if` sem `else`. O bug histórico era duplo: o `if` sem `else` deixava a função retornar 0 **sem fazer nada** (`biblioteca.sh:_atualizar_biblioteca_offline`), e em menus com `else` o valor inválido caía no ramo de **descarga pela rede** (`_atualizar_transpc`, `programas.sh:_atualizar_programa_pacote`). **Seis call sites usam o helper hoje**: `baixar.sh:_executar_update`, `biblioteca.sh:_atualizar_transpc`, `biblioteca.sh:_atualizar_biblioteca_offline`, `programas.sh:_atualizar_programa_pacote`, `backup.sh:_enviar_backup_avulso` e `backup.sh:_enviar_backup_servidor` (este último ganhou modo offline em 17/12/2026). Dois call sites **não** usam o helper: `programas.sh:_atualizar_programa_online` (`== "s"` cru — com `s` avisa e não faz nada; com valor inválido **não** aborta e segue para o fluxo online) e o ramo offline de `backup.sh:_enviar_backup_servidor` (`== "s" || == "S"` cru — aceita `S` maiúsculo, que `_offline_valido` rejeita; divergência conhecida, não harmonizada). `sistema.sh` lê `"${CFG_OFFLINE:-n}"` só para fins informativos (exibir "Servidor OFF", pular a checagem de IP externo) — não é portão de decisão.
 - **`configuracoes/.versao`** (`sistema.sh:_carregar_versao_seguro`): whitelist estrita de chaves (`VERSAO`/`VERSAOANT`) **e** validação `^[0-9]+$` do valor. `VERSAO` só alimenta nome de arquivo (`biblioteca.sh`), então o formato não pode ser livre.
 
 ## Estado do repo (o que não acreditar)
@@ -112,9 +112,9 @@ bash testes/test_principal.sh                # suíte de principal.sh (49 checks
 - `configuracoes/.config` e `configuracoes/.versao` são de runtime: **não** estão no `.gitignore` e **não** estão versionados (`git ls-files configuracoes/` mostra só `.senhas`, `indexar`, `lembrete`, `limpetmp`, `manual.txt`, `variosarquivos`). Rodar `--setup` localmente os cria como untracked — não commite. `configuracoes/.senhas`, ao contrário, **está versionado**.
 - **Só 44 arquivos são rastreados** (`git ls-files | wc -l`), e alguns são entulho já commitado (`A.dat`, `OK1.dat`, `fix_backup.ps1`, `fix_backup.py`, `fix_rename.ps1`). Confirme com `git ls-files` antes de assumir que algo está versionado.
 - **A regra `testes/` está de volta no `.gitignore` (linha 21)**: em `d4f34c0` (12/11/2026) as suítes foram removidas do índice. Hoje as 12 suítes existem **só localmente, untracked** — `git add` normal não as pega; versionar uma exige `git add -f` (confira com `git check-ignore -v testes/<arquivo>`).
-- `opencode_ori.json` (ignorado) tem uma **API key em texto puro**; nunca copie essa chave para outro lugar.
+- `opencode.json` (ignorado por `*.json`, não rastreado) tem uma **API key em texto puro**; nunca copie essa chave para outro lugar.
 - `.vscode/sftp.json` é rastreado e carrega `host`, `username`, `remotePath` do servidor de deploy. Não tem senha, mas é dado de infraestrutura — não edite à toa.
-- `README.md` está parcialmente desatualizado: lista `move_dir.sh` (removido), um diretório `docs/` (inexistente), diz "20 scripts" em `binarios/` (são **18** arquivos `.sh`, dos quais 15 entram no `MODULOS_CARREGAR`), e a tabela de suítes traz números velhos (38/35/517 — hoje **43/43/530**; a lista de comandos das 12 suítes está correta). O resto do README não é fonte confiável — confie em `binarios/`, `principal.sh` e `ARCHITECTURE.md`.
+- `README.md` foi refeito em 07/12/2026 (`7f3a66d`) e está alinhado ao código: **18** arquivos `.sh` em `binarios/` (15 entram no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 518 checks. Em 18/12/2026 (`c118691`) foi atualizado junto com o `ARCHITECTURE.md` — contagem de checks, lista real de chaves bloqueadas, diretórios de runtime, `package.json` e `opencode.json`. Ainda assim, `binarios/`, `principal.sh` e `ARCHITECTURE.md` continuam sendo a referência: o README resume, não descreve fluxo.
 - `ARCHITECTURE.md` é o mapa por fluxo/módulo e remete para cá na restrição de `_processar_atualizacao_programas` — mantenha os dois coerentes.
 - `.agents/tasks/arquivos-sh-bugs.md` (rastreado) é a auditoria de `arquivos.sh` de 2026-11: 5 bugs, **todos já corrigidos** no fonte (2 deles com comentário `CORRECAO Bug N` no próprio código). Vale ler antes de mexer no módulo — é o mapa das armadilhas dele.
 - `.planning/` (PROJECT.md / ROADMAP.md / STATE.md, ignorados pelo git) descreve o sistema com precisão: produção madura, sem fases de construção.
@@ -137,7 +137,8 @@ bash testes/test_principal.sh                # suíte de principal.sh (49 checks
 ## GitNexus (indice stale — use com cautela)
 
 `gitnexus://repo/Atualiza/processes` e `clusters` retornam **vazio** neste repo, e a contagem
-("80 symbols / 71 relationships / 0 execution flows") desmente o proprio codigo. **Nao use o grafo
+do indice ("74 symbols / 66 relationships / 0 execution flows" — bloco auto-gerado em
+`CLAUDE.md`, fonte da verdade) desmente o proprio codigo. **Nao use o grafo
 para fluxo de execucao** — use `ARCHITECTURE.md`. As regras "impact antes de editar" e
 "detect_changes antes de commitar" so valem com o indice fresco:
 `node .gitnexus/run.cjs analyze --index-only`.
