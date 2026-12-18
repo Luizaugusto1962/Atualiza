@@ -117,7 +117,7 @@ Registro de variável nova = tocar três lugares: o default em `constantes.sh`, 
 Suítes isoladas por módulo, sem TTY e sem rede. Cada uma faz `source` do módulo sob teste com stubs e conta as verificações:
 
 ```bash
-bash testes/run_all.sh          # todas as suítes + resumo (518 checks)
+bash testes/run_all.sh          # todas as suítes + resumo (539 checks)
 bash testes/test_sistema.sh     # sistema.sh    — parser do .versao e IP interno
 bash testes/test_auth.sh        # auth.sh       — rate limit, hash, .senhas
 bash testes/test_utils.sh       # utils.sh      — caminhos, diretorios, pacotes, ssh
@@ -141,16 +141,16 @@ O `run_all.sh` aceita `-v` (saída completa), `-o` (só as suítes que falharam)
 | test_sistema.sh | 16 | Parser do `.versao`, extração do IP interno |
 | test_auth.sh | 63 | Rate limiting, formato de hash, gravação de `.senhas` |
 | test_utils.sh | 80 | Validação de caminhos, `_garantir_diretorio`, entradas de pacote, SSH |
-| test_programas.sh | 22 | Portão de pacote inseguro, integridade de backup, cleanup |
+| test_programas.sh | 30 | Portão de pacote inseguro, integridade de backup, cleanup, flag `Offline` |
 | test_biblioteca.sh | 43 | Extração na raiz, portão de pacote inseguro, flag `Offline` |
-| test_backup.sh | 43 | Pré-requisitos do backup, espaço em disco, lista do ZIP |
+| test_backup.sh | 56 | Pré-requisitos do backup, espaço em disco, lista do ZIP, flag `Offline` |
 | test_baixar.sh | 37 | Limpeza da recepção, staging, validação de URL |
 | test_constantes.sh | 38 | Parser do `.config`, chaves bloqueadas por segurança |
 | test_config.sh | 45 | Scanner do `.config`, registro e limpeza de variáveis |
 | test_arquivos.sh | 42 | Padrão de limpeza, detecção de link duro, base de trabalho |
 | test_vaievem.sh | 40 | Destino/origem SSH, quoting POSIX de argumento, staging |
 | test_principal.sh | 49 | Ordem de carga dos 15 módulos (cadeia) e fluxo do `_main` |
-| **Total** | **518** | |
+| **Total** | **539** | |
 
 Não há suíte para `setup.sh`, `cadastro.sh`, `help.sh`, `lembrete.sh`, `menus.sh` e `variaveis.sh`: `setup.sh` e `cadastro.sh` são entry points de configuração (sem harness próprio), os outros quatro são de apresentação, sem lógica de decisão isolável.
 

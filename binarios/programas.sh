@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 16/12/2026-01
+# Versao: 18/12/2026-01
 #
 
 # Variaveis globais esperadas
@@ -59,7 +59,18 @@ _cleanupAtualizacao() {
 
 # Atualizacao de programas via conexao online
 _atualizar_programa_online() {
-    if [[ "${CFG_OFFLINE}" == "s" ]]; then
+    # A flag e validada ANTES do teste. Com valor invalido ("S", lixo) o
+    # `== "s"` nao casava e o fluxo seguia para a DESCARGA PELA REDE — o
+    # mesmo bug que _offline_valido existe para impedir. Aqui a correcao e
+    # o oposto do que o nome da funcao sugere: valor invalido nao pode
+    # "cair no online".
+    if ! _offline_valido; then
+        _offline_erro "atualizacao online de programas"
+        _aguardar_tecla
+        return 1
+    fi
+
+    if [[ "$CFG_OFFLINE" == "s" ]]; then
         _linha
         _aviso "Parametro do servidor OFF ativo"
         _linha

@@ -121,7 +121,7 @@ vs `_atualizar_offline` (pacote local em `${CFG_PORTALSAV}/${ATU_DIR_TEMP}`).
 Rollback por `_voltar_sh_anterior`. Ferramentas: `_mostrar_versao_{iscobol,linux}`,
 `_mostrar_parametros` (lê `.versao`), `_manutencao_setup`.
 
-## 4. `CFG_OFFLINE` — um valor, seis portões de decisão
+## 4. `CFG_OFFLINE` — um valor, sete portões de decisão
 
 `CFG_OFFLINE` vem de `Offline` no `.config` (`constantes.sh`), valor `s`/`n`. A validação é
 `_offline_valido` (`utils.sh`), que aceita só `^[sn]$`. Sem ela, cada módulo testava por
@@ -134,18 +134,17 @@ conta própria e errava de um jeito — as falhas concretas, já corrigidas:
 | `biblioteca.sh:_atualizar_biblioteca_offline` | `if` sem `else` → função caía no fim e **retornava 0 sem fazer nada** | aborta com mensagem |
 | `programas.sh:_atualizar_programa_pacote` | teste `-n && == "s"` falhava → `_baixar_pacotes_vaievem` → **rede** num menu usado por estar off-line | aborta com mensagem |
 | `backup.sh:_enviar_backup_avulso` | `case` próprio; valor inválido caía no `else` com aviso genérico | `_offline_valido` → aborta (bugfix de 17/12/2026) |
-| `backup.sh:_enviar_backup_servidor` | não tinha modo offline | `s`/`S` move o backup para `CFG_PORTALSAV` em vez de enviar ao servidor (17/12/2026) |
+| `backup.sh:_enviar_backup_servidor` | ramo offline testava `== "s" \|\| == "S"` — aceitava maiúsculo | `_offline_valido` **antes** de decidir; `s` move o backup para `CFG_PORTALSAV` em vez de enviar ao servidor (bugfix de 18/12/2026) |
+| `programas.sh:_atualizar_programa_online` | `== "s"` cru: com valor inválido **não** abortava e seguia para o **fluxo online** | `_offline_valido` → aborta (bugfix de 18/12/2026) |
 
-Dois call sites **não** usam o helper, e a diferença é deliberada ou conhecida:
+**Estado atual: nenhum portão de decisão testa a flag cru.** Os sete chamam
+`_offline_valido` primeiro e só depois comparam com `"s"`. Um valor fora de `s`/`n` aborta
+com mensagem em todos eles — inclusive `S` maiúsculo, que antes era aceito por um dos
+ramos e rejeitado pelos outros.
 
-| Call site | Teste | Consequência |
-|---|---|---|
-| `programas.sh:_atualizar_programa_online` | `== "s"` cru | com `s` avisa e não faz nada; com valor inválido (`S`, lixo) **não** aborta e segue para o fluxo online |
-| `backup.sh:_enviar_backup_servidor` (ramo offline) | `== "s" \|\| == "S"` cru | aceita `S` maiúsculo, que `_offline_valido` rejeita — divergência conhecida, não harmonizada |
-
-E um terceiro grupo, **informativo** (não decide fluxo): `sistema.sh` lê
-`"${CFG_OFFLINE:-n}"` para exibir "Servidor OFF", marcar a internet como "não verificada"
-e pular a checagem de IP externo.
+O único grupo que ainda lê a flag sem o helper é **informativo** (não decide fluxo):
+`sistema.sh` usa `"${CFG_OFFLINE:-n}"` para exibir "Servidor OFF", marcar a internet como
+"não verificada" e pular a checagem de IP externo.
 
 ## 5. Portões de validação de pacote — comportamento medido do extrator
 
@@ -359,16 +358,16 @@ Doze suítes, todas sem TTY, todas com `set -euo pipefail` — números conferid
 | `testes/test_sistema.sh` | `sistema.sh` (source isolado) | 16 |
 | `testes/test_auth.sh` | `auth.sh` (source isolado) | 63 |
 | `testes/test_utils.sh` | `utils.sh` (source isolado) | 80 |
-| `testes/test_programas.sh` | `programas.sh` (source isolado) | 22 |
+| `testes/test_programas.sh` | `programas.sh` (source isolado) | 30 |
 | `testes/test_biblioteca.sh` | `biblioteca.sh` (source isolado) | 43 |
-| `testes/test_backup.sh` | `backup.sh` (source isolado) | 43 |
+| `testes/test_backup.sh` | `backup.sh` (source isolado) | 56 |
 | `testes/test_baixar.sh` | `baixar.sh` (source isolado) | 37 |
 | `testes/test_constantes.sh` | `constantes.sh` (source isolado) | 38 |
 | `testes/test_config.sh` | `config.sh` (source isolado) | 45 |
 | `testes/test_arquivos.sh` | `arquivos.sh` (source isolado) | 42 |
 | `testes/test_vaievem.sh` | `vaievem.sh` (source isolado) | 40 |
 | `testes/test_principal.sh` | `principal.sh` (ordem de carga + fluxo) | 49 |
-| **Total** | | **518** |
+| **Total** | | **539** |
 
 `testes/run_all.sh` é o runner: descobre as suítes por glob, roda todas em
 sequência e imprime o resumo por suíte mais as falhas detalhadas (sai com 1 se
@@ -455,6 +454,8 @@ carregado.
   mais no repositório** — a leitura de comunidades foi refeita por leitura direta do código e
   está nas §2 e §8 deste arquivo.
 - `README.md` foi refeito em 07/12/2026 (`7f3a66d`) e hoje está alinhado ao código: 18 `.sh`
-  em `binarios/` (15 no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 518 checks.
+  em `binarios/` (15 no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 539 checks.
+  Em 18/12/2026 (`c118691`) foi atualizado junto com este arquivo — contagem de checks,
+  lista real de chaves bloqueadas, diretórios de runtime e `package.json`.
   Ainda assim, este arquivo e `binarios/` continuam sendo a referência — o `README` resume,
   não descreve fluxo.

@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 17/12/2026-01
+# Versao: 18/12/2026-01
 
 # Variaveis globais esperadas
 CFG_BASE_DIR="${CFG_BASE_DIR:-}"                # Caminho do diretorio base principal.
@@ -318,7 +318,10 @@ _executar_backup() {
 
     # Perguntar sobre envio
     if _confirmar "Deseja enviar backup para servidor?" "N"; then
-        _enviar_backup_servidor "$nome_backup"
+        # O backup JA foi criado e finalizado: uma falha no envio (ex.: flag
+        # offline invalida) nao pode derrubar o fluxo. O erro ja foi reportado
+        # pela propria funcao.
+        _enviar_backup_servidor "$nome_backup" || _aviso "Envio de backup para o servidor nao concluido."
     fi
 
     # Restaurar trap original ao encerrar o backup
@@ -1029,16 +1032,20 @@ _enviar_backup() {
 _enviar_backup_servidor() {
     local nome_backup="${1:-}"
 
-    # Modo offline: move o backup para CFG_PORTALSAV em vez de enviar ao servidor
-    if [[ "${CFG_OFFLINE:-}" == "s" || "${CFG_OFFLINE:-}" == "S" ]]; then
-        _mover_backup_offline "$nome_backup"
-        return
-    fi
-
+    # A flag e validada ANTES de qualquer decisao. O teste cru aceitava 'S'
+    # maiusculo e, com valor invalido, caia no envio pela rede — o mesmo bug
+    # que _offline_valido existe para impedir. A ordem agora e a mesma de
+    # _enviar_backup_avulso: validar, depois decidir.
     if ! _offline_valido; then
         _offline_erro "envio de backup para servidor"
         _aguardar_tecla
         return 1
+    fi
+
+    # Modo offline: move o backup para CFG_PORTALSAV em vez de enviar ao servidor
+    if [[ "$CFG_OFFLINE" == "s" ]]; then
+        _mover_backup_offline "$nome_backup"
+        return
     fi
 
     _enviar_backup "$nome_backup" "servidor"
@@ -1328,7 +1335,10 @@ _executar_backup_multiplos_padroes() {
 
     # Perguntar sobre envio
     if _confirmar "Deseja enviar backup para servidor?" "N"; then
-        _enviar_backup_servidor "$nome_backup"
+        # O backup JA foi criado e finalizado: uma falha no envio (ex.: flag
+        # offline invalida) nao pode derrubar o fluxo. O erro ja foi reportado
+        # pela propria funcao.
+        _enviar_backup_servidor "$nome_backup" || _aviso "Envio de backup para o servidor nao concluido."
     fi
 }
 
