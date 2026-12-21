@@ -5,7 +5,7 @@ set -euo pipefail
 # Responsavel por limpeza, recuperacao, transferencia e expurgo de arquivos
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 16/12/2026-01
+# Versao: 21/12/2026-01
 #
 # Variaveis globais esperadas
 CFG_BASE_DIR="${CFG_BASE_DIR:-}"                # Caminho do diretorio da primeira base de dados.
@@ -83,7 +83,7 @@ _eh_link() {
     fi
 
     # Cache hit: evita syscall repetido para o mesmo caminho
-    if [[ -v "_EH_LINK_CACHE[$caminho]" ]]; then
+    if [[ -n "${_EH_LINK_CACHE[$caminho]+_}" ]]; then
         return "${_EH_LINK_CACHE[$caminho]}"
     fi
 
