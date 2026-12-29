@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 18/12/2026-01
+# Versao: 29/12/2026-01
 #
 
 # Variaveis globais esperadas
@@ -433,6 +433,7 @@ _coletar_artefatos_atualizacao() {
     local item
     local arquivo_compilado
     local saiu_por_enter=0
+    local -A programas_vistos=()
 
     PROGRAMAS_SELECIONADOS=()
     ARQUIVOS_PROGRAMA=()
@@ -483,12 +484,27 @@ _coletar_artefatos_atualizacao() {
             continue
         fi
 
+        # O mesmo programa nao pode entrar duas vezes na selecao: o download
+        # em lote (vaievem.sh:_baixar_programas_vaievem) receberia o mesmo ZIP
+        # repetido, e o processamento tentaria mover o arquivo ja movido.
+        # Vale tambem para compilacoes diferentes do mesmo programa, pois o
+        # destino de extracao e o mesmo diretorio do programa.
+        if [[ -n "${programas_vistos[$item]:-}" ]]; then
+            _linha
+            _aviso "${rotulo_item^} ${item} ja foi informado - duplicata ignorada."
+            _exibir_mensagem_centralizada "${AMARELO}" "Informe cada ${rotulo_item} apenas uma vez (uma compilacao por ${rotulo_item})."
+            _linha
+            _aguardar_tecla
+            continue
+        fi
+
         if ! _resolver_arquivo_compilado "$item"; then
             _exibir_mensagem_centralizada "${VERMELHO}" "Erro: Opcao invalida. Digite 1 ou 2."
             continue
         fi
 
         arquivo_compilado="${arquivo_compilado_atual}"
+        programas_vistos[$item]=1
         PROGRAMAS_SELECIONADOS+=("$item")
         ARQUIVOS_PROGRAMA+=("$arquivo_compilado")
 

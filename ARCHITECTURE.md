@@ -358,7 +358,7 @@ Doze suítes, todas sem TTY, todas com `set -euo pipefail` — números conferid
 | `testes/test_sistema.sh` | `sistema.sh` (source isolado) | 16 |
 | `testes/test_auth.sh` | `auth.sh` (source isolado) | 63 |
 | `testes/test_utils.sh` | `utils.sh` (source isolado) | 80 |
-| `testes/test_programas.sh` | `programas.sh` (source isolado) | 30 |
+| `testes/test_programas.sh` | `programas.sh` (source isolado) | 47 |
 | `testes/test_biblioteca.sh` | `biblioteca.sh` (source isolado) | 43 |
 | `testes/test_backup.sh` | `backup.sh` (source isolado) | 56 |
 | `testes/test_baixar.sh` | `baixar.sh` (source isolado) | 37 |
@@ -367,7 +367,7 @@ Doze suítes, todas sem TTY, todas com `set -euo pipefail` — números conferid
 | `testes/test_arquivos.sh` | `arquivos.sh` (source isolado) | 42 |
 | `testes/test_vaievem.sh` | `vaievem.sh` (source isolado) | 40 |
 | `testes/test_principal.sh` | `principal.sh` (ordem de carga + fluxo) | 49 |
-| **Total** | | **539** |
+| **Total** | | **556** |
 
 `testes/run_all.sh` é o runner: descobre as suítes por glob, roda todas em
 sequência e imprime o resumo por suíte mais as falhas detalhadas (sai com 1 se
@@ -454,7 +454,7 @@ carregado.
   mais no repositório** — a leitura de comunidades foi refeita por leitura direta do código e
   está nas §2 e §8 deste arquivo.
 - `README.md` foi refeito em 07/12/2026 (`7f3a66d`) e hoje está alinhado ao código: 18 `.sh`
-  em `binarios/` (15 no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 539 checks.
+  em `binarios/` (15 no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 556 checks.
   Em 18/12/2026 (`c118691`) foi atualizado junto com este arquivo — contagem de checks,
   lista real de chaves bloqueadas, diretórios de runtime e `package.json`.
   Ainda assim, este arquivo e `binarios/` continuam sendo a referência — o `README` resume,

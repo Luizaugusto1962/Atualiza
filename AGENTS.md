@@ -32,7 +32,7 @@ A ordem do `MODULOS_CARREGAR` não é estética: **uma função só pode ser cha
 ```bash
 bash -n binarios/<modulo>.sh
 shellcheck -S warning binarios/<modulo>.sh   # hoje só há 2 SC2154 conhecidos (setup.sh, falsos positivos — ver "Ambiente Windows")
-bash testes/run_all.sh                      # TODAS as suítes + resumo (539 checks); roda sem TTY
+bash testes/run_all.sh                      # TODAS as suítes + resumo (556 checks); roda sem TTY
 bash testes/test_sistema.sh                  # suíte de sistema.sh (16 checks); roda sem TTY
 bash testes/test_auth.sh                     # suíte de auth.sh (63 checks); roda sem TTY
 bash testes/test_utils.sh                    # suíte de utils.sh (80 checks); roda sem TTY
@@ -47,7 +47,7 @@ bash testes/test_vaievem.sh                  # suíte de vaievem.sh (40 checks);
 bash testes/test_principal.sh                # suíte de principal.sh (49 checks); roda sem TTY
 ```
 
-- **Doze** suítes, todas com `set -euo pipefail` e sem TTY, todas passando (539 checks). Não há `bats`, `trunk` nem CI — o runner é `testes/run_all.sh`. `shellcheck` e `shfmt` estão instalados no Windows (winget) mas o repo não os invoca em script.
+- **Doze** suítes, todas com `set -euo pipefail` e sem TTY, todas passando (556 checks). Não há `bats`, `trunk` nem CI — o runner é `testes/run_all.sh`. `shellcheck` e `shfmt` estão instalados no Windows (winget) mas o repo não os invoca em script.
 - **`testes/run_all.sh` é o runner**: descobre as suítes por glob (`testes/test_*.sh`), roda todas em sequência e imprime o resumo por suíte + as falhas detalhadas; sai com 1 se alguma falhar. Opções: `-v` (saída completa), `-o` (só as que falharam), `-k <filtro>` (só as que casam com o filtro). Ele **não** usa `set -e` de propósito: o objetivo é rodar todas as suítes mesmo quando uma falha, para o relatório mostrar o estado completo.
 - **Ainda não há suíte para `setup.sh`, `cadastro.sh`, `help.sh`, `lembrete.sh`, `menus.sh` e `variaveis.sh`** — `setup.sh` e `cadastro.sh` são entry points de configuração (sem harness próprio), os outros quatro são de apresentação, sem lógica de decisão isolável. Mudança de segurança nesses módulos ainda exige harness próprio (throwaway, fora do repo) e ele **precisa ser rodado também contra o `git show HEAD:<arquivo>`** para provar que o teste falha no código antigo — um teste que passa nos dois não é regressão.
 - **`testes/test_principal.sh` é o "harness de carga" que o AGENTS.md exige antes de mexer na ordem**: ele extrai a ordem do `MODULOS_CARREGAR` **do fonte** (nunca de uma cópia hardcoded), confere a cadeia estática (chamada em tempo de source apontando para módulo já carregado) e carrega os 15 módulos na ordem extraída num sandbox, conferindo a cadeia a cada passo. Contra `fac4885^` (quando `utils.sh` ainda era o terceiro) ele acusa exatamente 3 checks: a posição de `utils.sh`, a de `config.sh` e a ausência de `_garantir_diretorio` em `utils.sh`.
@@ -114,7 +114,7 @@ bash testes/test_principal.sh                # suíte de principal.sh (49 checks
 - **A regra `testes/` está de volta no `.gitignore` (linha 21)**: em `d4f34c0` (12/11/2026) as suítes foram removidas do índice. Hoje as 12 suítes existem **só localmente, untracked** — `git add` normal não as pega; versionar uma exige `git add -f` (confira com `git check-ignore -v testes/<arquivo>`).
 - `opencode.json` (ignorado por `*.json`, não rastreado) tem uma **API key em texto puro**; nunca copie essa chave para outro lugar.
 - `.vscode/sftp.json` é rastreado e carrega `host`, `username`, `remotePath` do servidor de deploy. Não tem senha, mas é dado de infraestrutura — não edite à toa.
-- `README.md` foi refeito em 07/12/2026 (`7f3a66d`) e está alinhado ao código: **18** arquivos `.sh` em `binarios/` (15 entram no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 539 checks. Em 18/12/2026 (`c118691`) foi atualizado junto com o `ARCHITECTURE.md` — contagem de checks, lista real de chaves bloqueadas, diretórios de runtime, `package.json` e `opencode.json`. Ainda assim, `binarios/`, `principal.sh` e `ARCHITECTURE.md` continuam sendo a referência: o README resume, não descreve fluxo.
+- `README.md` foi refeito em 07/12/2026 (`7f3a66d`) e está alinhado ao código: **18** arquivos `.sh` em `binarios/` (15 entram no `MODULOS_CARREGAR` + 3 entry points), 12 suítes, 556 checks. Em 18/12/2026 (`c118691`) foi atualizado junto com o `ARCHITECTURE.md` — contagem de checks, lista real de chaves bloqueadas, diretórios de runtime, `package.json` e `opencode.json`. Ainda assim, `binarios/`, `principal.sh` e `ARCHITECTURE.md` continuam sendo a referência: o README resume, não descreve fluxo.
 - `ARCHITECTURE.md` é o mapa por fluxo/módulo e remete para cá na restrição de `_processar_atualizacao_programas` — mantenha os dois coerentes.
 - `.agents/tasks/arquivos-sh-bugs.md` (rastreado) é a auditoria de `arquivos.sh` de 2026-11: 5 bugs, **todos já corrigidos** no fonte (2 deles com comentário `CORRECAO Bug N` no próprio código). Vale ler antes de mexer no módulo — é o mapa das armadilhas dele.
 - `.planning/` (PROJECT.md / ROADMAP.md / STATE.md, ignorados pelo git) descreve o sistema com precisão: produção madura, sem fases de construção.
