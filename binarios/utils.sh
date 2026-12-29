@@ -1312,6 +1312,7 @@ _testar_conexao() {
     else
         _erro "Conexao sem senha falhou. Verifique as permissoes no servidor:"
         _erro "  chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
+        return 1
     fi
     return 0
 }
