@@ -6,7 +6,7 @@ set -euo pipefail
 # Padrões e regras de desenvolvimento: ver AGENTS.md
 #
 # SISTEMA SAV - Script de Atualizacao Modular
-# Versao: 29/12/2026-01
+# Versao: 30/12/2026-01
 #
 
 # Variaveis globais esperadas
@@ -15,6 +15,8 @@ debugado="${debugado:-mclass}"                  # Sufixo para arquivos em depura
 CFG_PORTALSAV="${CFG_PORTALSAV:-}"    # Diretorio de recebimento de arquivos
 DEFAULT_ZIP="${DEFAULT_ZIP:-}"                  # Comando de compactacao (ex: zip)
 DEFAULT_UNZIP="${DEFAULT_UNZIP:-}"              # Comando de descompactacao (ex: unzip)
+E_EXEC="${E_EXEC:-}"                  # Diretorio dos .class (definido em config.sh)
+T_TELAS="${T_TELAS:-}"                # Diretorio dos .TEL (definido em config.sh)
 # ATU_DIR_TEMP e ATU_SUFIXO_BACKUP vem de constantes.sh (mesmo bloco do
 # ARQUIVO_ZIP_ATU usado por baixar.sh) e nao sao redeclarados aqui: um default
 # duplicado neste modulo voltaria a divergir da constante.
@@ -35,25 +37,31 @@ declare -a ARQUIVOS_PROGRAMA=()
 # Nao extraia isto para um helper com `local -n`: nameref exige Bash 4.4+ e o
 # modulo precisa rodar em 4.0 (Ubuntu 10.04). Ver comentario em backup.sh:_validar_pre_backup.
 
-# Cleanup compartilhado por _processar_atualizacao_programas e
+# Limpeza compartilhada por _processar_atualizacao_programas e
 # _processar_atualizacao_pacotes: restaura cwd e remove o temporario.
-# Definida uma unica vez no modulo. Usa escopo dinamico: le _cwd e
-# dir_temp_atualizacao do chamador — chamar somente apos essas locais existirem.
-# Nao restaura nullglob: nenhum glob deste modulo liga mais o shopt (ver nota
-# acima), entao nao ha estado de shell a reverter.
-_cleanupAtualizacao() {
-    cd "$_cwd" || true
+# Parametros explicitos: $1=cwd a restaurar, $2=temporario a remover.
+# (Antes lia _cwd/dir_temp_atualizacao do chamador por escopo dinamico:
+# esquecer de declarar uma das locais quebrava em silencio ou abortava
+# sob set -u.) Nao restaura nullglob: nenhum glob deste modulo liga mais
+# o shopt (ver nota acima), entao nao ha estado de shell a reverter.
+_limpar_temp_atualizacao() {
+    local _cwd_limpar="${1:-}"
+    local _dir_limpar="${2:-}"
+
+    if [[ -n "${_cwd_limpar}" ]]; then
+        cd "${_cwd_limpar}" || true
+    fi
     # SEGURANCA: nunca remover um caminho inseguro/vazio. Se CFG_PORTALSAV
-    # estiver vazio, dir_temp_atualizacao resolveria para "/dir_temp_atualizacao"
+    # estiver vazio, o temporario resolveria para "/dir_temp_atualizacao"
     # e o rm -rf atingiria a raiz — o guard abaixo impede isso.
-    if [[ -z "${dir_temp_atualizacao:-}" ]]; then
+    if [[ -z "${_dir_limpar}" ]]; then
         return 0
     fi
-    if ! _validar_caminho_seguro "${dir_temp_atualizacao}"; then
-        _log "AVISO: cleanup recusado para caminho inseguro: ${dir_temp_atualizacao}" || true
+    if ! _validar_caminho_seguro "${_dir_limpar}"; then
+        _log "AVISO: limpeza recusada para caminho inseguro: ${_dir_limpar}" || true
         return 0
     fi
-    rm -rf -- "${dir_temp_atualizacao}" 2>/dev/null || true
+    rm -rf -- "${_dir_limpar}" 2>/dev/null || true
 }
 #---------- FUNCOES DE ATUALIZACAO ONLINE ----------#
 
@@ -111,6 +119,13 @@ _atualizar_programa_online() {
 }
 
 # Atualizacao de programas via arquivos offline
+# ASSIMETRIA INTENCIONAL vs _atualizar_programa_online/_atualizar_programa_pacote:
+# esta opcao e escolha manual do menu ("Programa(s) OFF-Line"), nao um ramo
+# decidido pela flag — por isso NAO consulta CFG_OFFLINE nem _offline_valido.
+# Com a flag em "n" o operador ainda pode forcar a instalacao a partir de
+# CFG_PORTALSAV, e o caminho jamais cai para a rede (so le o diretorio
+# local), entao nem flag invalida precisa barrar. Nao portar o gate das
+# irmaas para ca: naquelas, valor invalido caia na descarga pela rede.
 _atualizar_programa_offline() {
 
     # Solicitar programas a serem atualizados
@@ -281,7 +296,14 @@ _selecionar_programas_reversao() {
 
     local escolha
     while true; do
-        read -rp "${AMARELO}Opcao -> ${NORMAL}" escolha
+        # Timeout/EOF tratado como cancelamento: read avulso sob set -e
+        # abortaria o shell em vez de voltar ao menu (mesmo padrao de
+        # utils.sh:_confirmar, com DEFAULT_READ_TIMEOUT).
+        if ! read -r -t "${DEFAULT_READ_TIMEOUT:-60}" -rp "${AMARELO}Opcao -> ${NORMAL}" escolha; then
+            _linha
+            _aviso "Entrada expirada ou encerrada. Operacao cancelada."
+            return 1
+        fi
         _linha
 
         # Tratar cancelamento
@@ -411,7 +433,11 @@ _resolver_arquivo_compilado() {
     _exibir_mensagem_centralizada "${VERMELHO}" "Informe o tipo de compilacao (1 - Normal, 2 - Depuracao):"
     _linha
 
-    read -rp "${AMARELO}Tipo de compilacao: ${NORMAL}" tipo_compilacao
+    # Timeout/EOF: tipo vazio cai no retorno 1 abaixo (o chamador ja
+    # exibe "Opcao invalida"), em vez de abortar sob set -e.
+    if ! read -r -t "${DEFAULT_READ_TIMEOUT:-60}" -rp "${AMARELO}Tipo de compilacao: ${NORMAL}" tipo_compilacao; then
+        tipo_compilacao=""
+    fi
 
     if [[ "$tipo_compilacao" == "1" ]]; then
         arquivo_compilado_atual="${nome_item}${compilado}.zip"
@@ -422,6 +448,39 @@ _resolver_arquivo_compilado() {
     fi
 }
 
+# Exibe a lista de selecionados e solicita confirmacao
+# Parametro: $1=mensagem_final (exibida quando nada foi selecionado)
+# Fica no nivel do modulo: a versao aninhada era redefinida como global a
+# cada chamada de _coletar_artefatos_atualizacao e lia $mensagem_final por
+# escopo dinamico.
+_confirmar_selecao_artefatos() {
+    local mensagem_final="${1:-}"
+
+    if (( ${#PROGRAMAS_SELECIONADOS[@]} > 0 )); then
+        _exibir_mensagem_centralizada "${CIANO}" "Programas informados:"
+        local indice prog arq
+        for indice in "${!PROGRAMAS_SELECIONADOS[@]}"; do
+            prog="${PROGRAMAS_SELECIONADOS[$indice]}"
+            arq="${ARQUIVOS_PROGRAMA[$indice]}"
+            if [[ "$arq" == *"${debugado}"* ]]; then
+                _exibir_mensagem_centralizada "${VERDE}" "  -> ${prog} - Depuracao"
+            else
+                _exibir_mensagem_centralizada "${VERDE}" "  -> ${prog} - Normal"
+            fi
+        done
+        _linha
+        if ! _confirmar "${BRANCO} Confirma a selecao do(s) programa(s) acima?" "S"; then
+            PROGRAMAS_SELECIONADOS=()
+            ARQUIVOS_PROGRAMA=()
+            _exibir_mensagem_centralizada "${AMARELO}" "Selecao cancelada."
+            _linha
+        fi
+    else
+        _exibir_mensagem_centralizada "${AMARELO}" "$mensagem_final"
+    fi
+    _linha
+}
+
 # Seleciona programas para atualizacao
 # Parametros: $1=rotulo_item $2=mensagem_item $3=mensagem_final
 _coletar_artefatos_atualizacao() {
@@ -429,6 +488,11 @@ _coletar_artefatos_atualizacao() {
     local mensagem_item="${2:-}"
     local mensagem_final="${3:-}"
     local max_repeticoes="${MAX_PROGRAMAS_SELECIONADOS:-6}"
+    # Valor nao numerico (ex.: vindo de .config) zerava o loop em silencio:
+    # a comparacao aritmetica tratava "abc" como variavel vazia (= 0).
+    if ! [[ "${max_repeticoes}" =~ ^[0-9]+$ ]] || (( max_repeticoes < 1 )); then
+        max_repeticoes=6
+    fi
     local contador=0
     local item
     local arquivo_compilado
@@ -438,43 +502,20 @@ _coletar_artefatos_atualizacao() {
     PROGRAMAS_SELECIONADOS=()
     ARQUIVOS_PROGRAMA=()
 
-    # Exibe a lista de selecionados e solicita confirmacao
-    _confirmar_selecao_artefatos() {
-        if (( ${#PROGRAMAS_SELECIONADOS[@]} > 0 )); then
-            _exibir_mensagem_centralizada "${CIANO}" "Programas informados:"
-            local indice prog arq
-            for indice in "${!PROGRAMAS_SELECIONADOS[@]}"; do
-                prog="${PROGRAMAS_SELECIONADOS[$indice]}"
-                arq="${ARQUIVOS_PROGRAMA[$indice]}"
-                if [[ "$arq" == *"${debugado}"* ]]; then
-                    _exibir_mensagem_centralizada "${VERDE}" "  -> ${prog} - Depuracao"
-                else
-                    _exibir_mensagem_centralizada "${VERDE}" "  -> ${prog} - Normal"
-                fi
-            done
-            _linha
-            if ! _confirmar "${BRANCO} Confirma a selecao do(s) programa(s) acima?" "S"; then
-                PROGRAMAS_SELECIONADOS=()
-                ARQUIVOS_PROGRAMA=()
-                _exibir_mensagem_centralizada "${AMARELO}" "Selecao cancelada."
-                _linha
-            fi
-        else
-            _exibir_mensagem_centralizada "${AMARELO}" "$mensagem_final"
-        fi
-        _linha
-    }
-
     for ((contador = 1; contador <= max_repeticoes; contador++)); do
         _meio_da_tela
         _exibir_mensagem_centralizada "${VERMELHO}" "$mensagem_item"
         _linha
 
-        read -rp "${AMARELO}Nome do ${rotulo_item} (ENTER para finalizar): ${NORMAL}" item
+        # Timeout/EOF equivale a ENTER: finaliza e confirma o acumulado
+        # (o ramo -z abaixo), em vez de abortar sob set -e.
+        if ! read -r -t "${DEFAULT_READ_TIMEOUT:-60}" -rp "${AMARELO}Nome do ${rotulo_item} (ENTER para finalizar): ${NORMAL}" item; then
+            item=""
+        fi
         _linha
 
         if [[ -z "${item}" ]]; then
-            _confirmar_selecao_artefatos
+            _confirmar_selecao_artefatos "$mensagem_final"
             saiu_por_enter=1
             break
         fi
@@ -518,7 +559,7 @@ _coletar_artefatos_atualizacao() {
     # Se o limite foi atingido sem o usuario finalizar, confirmar a selecao acumulada
     if (( saiu_por_enter == 0 )); then
         _exibir_mensagem_centralizada "${AMARELO}" "Limite de ${max_repeticoes} ${rotulo_item}s atingido."
-        _confirmar_selecao_artefatos
+        _confirmar_selecao_artefatos "$mensagem_final"
     fi
 }
 
@@ -547,7 +588,13 @@ _baixar_pacotes_vaievem() {
 #---------- FUNCOES DE PROCESSAMENTO ----------#
 
 # Verifica se arquivos existem no diretorio de recebimento (modo offline)
-# Retorna: 0 se todos encontrados, 1 se algum faltar
+# Retorna: 0 se AO MENOS UM arquivo existir, 1 se nenhum existir.
+# Parcial e permitido de proposito: os faltantes sao avisados aqui e, no
+# fluxo de programas, filtrados em _processar_atualizacao_programas (que
+# segue com os disponiveis); no fluxo de pacotes, a ausencia barra depois
+# em _validar_pre_requisitos_atualizacao. Nao confundir com "todos ou
+# nada" — o contrato antigo dizia "1 se algum faltar" mas o codigo sempre
+# retornou 0 com ao menos um encontrado.
 _verificar_arquivos_offline() {
     local arquivo
     local -a _arquivos_prog=("${ARQUIVOS_PROGRAMA[@]}")
@@ -555,13 +602,11 @@ _verificar_arquivos_offline() {
     for arquivo in "${_arquivos_prog[@]}"; do
         if [[ -f "${CFG_PORTALSAV}/${arquivo}" ]]; then
             _exibir_mensagem_centralizada "${VERDE}" "Arquivo encontrado: ${arquivo}"
+            ((_encontrados++)) || true
         else
             _aviso "Arquivo nao encontrado: ${arquivo}"
         fi
         _linha
-    done
-    for arquivo in "${_arquivos_prog[@]}"; do
-        [[ -f "${CFG_PORTALSAV}/${arquivo}" ]] && ((_encontrados++)) || true
     done
     if (( _encontrados == 0 )); then
         return 1
@@ -579,6 +624,21 @@ _validar_pre_requisitos_atualizacao() {
 
     if [[ -z "${DEFAULT_PROGS_ATUAL_DIR}" ]]; then
         _erro "ERRO: DEFAULT_PROGS_ATUAL_DIR nao configurado"
+        return 1
+    fi
+
+    # SEGURANCA: E_EXEC/T_TELAS sao o destino do mv em _mover_arquivos_extraidos
+    # e a origem do glob em _backup_programa_antigo. No fluxo normal,
+    # config.sh:_configurar_variaveis_sistema os define; se estiverem vazios
+    # (config quebrada, modulo carregado fora do fluxo), o destino viraria
+    # "/" e o glob varreria a raiz. Barrar aqui, antes de qualquer escrita.
+    if [[ -z "${E_EXEC:-}" ]]; then
+        _erro "ERRO: E_EXEC nao configurado"
+        return 1
+    fi
+
+    if [[ -z "${T_TELAS:-}" ]]; then
+        _erro "ERRO: T_TELAS nao configurado"
         return 1
     fi
 
@@ -738,20 +798,20 @@ _processar_atualizacao_programas() {
     local _cwd
     _cwd="$PWD"
 
-    # Cleanup via _cleanupAtualizacao (definida no nivel do modulo)
+    # Limpeza via _limpar_temp_atualizacao (definida no nivel do modulo)
 
     # Criar diretorio temporario para extracao
     # O nome vem de ATU_DIR_TEMP (constantes.sh), o mesmo que baixar.sh usa
     # na limpeza da recepcao: o literal "dir_temp_atualizacao" duplicava o
     # default da constante e, se a constante mudasse, a limpeza do passo 3
     # passaria a ignorar este diretorio. O nome da local continua sendo
-    # dir_temp_atualizacao porque _cleanupAtualizacao a le por escopo dinamico.
+    # dir_temp_atualizacao — local repassada por parametro a _limpar_temp_atualizacao.
     local dir_temp_atualizacao="${CFG_PORTALSAV}/${ATU_DIR_TEMP}"
     # "recriar" purga antes: um run interrompido deixa o temporario populado e o
     # unzip sobrescreveria so o que colide, reaproveitando um artefato velho.
     if ! _garantir_diretorio "${dir_temp_atualizacao}" recriar "diretorio temporario"; then
         _erro "Falha ao criar diretorio temporario ${dir_temp_atualizacao}" >&2
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
@@ -760,14 +820,14 @@ _processar_atualizacao_programas() {
     local -a _arquivos_prog=("${ARQUIVOS_PROGRAMA[@]}"); for arquivo in "${_arquivos_prog[@]}"; do
         if ! mv -f "${CFG_PORTALSAV}/${arquivo}" "${dir_temp_atualizacao}/"; then
             _erro "ERRO: Falha ao mover ${arquivo} para diretorio temporario"
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
     done
 
     if ! cd "${dir_temp_atualizacao}"; then
         _erro "ERRO: Falha ao acessar diretorio temporario"
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
@@ -776,7 +836,7 @@ _processar_atualizacao_programas() {
     # Criar backup dos programas antigos (helper compartilhado com pacotes)
     for programa_indice in "${!PROGRAMAS_SELECIONADOS[@]}"; do
         if ! _backup_programa_antigo "${PROGRAMAS_SELECIONADOS[$programa_indice]}"; then
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
     done
@@ -790,7 +850,7 @@ _processar_atualizacao_programas() {
     local -a _arquivos_prog=("${ARQUIVOS_PROGRAMA[@]}"); for arquivo in "${_arquivos_prog[@]}"; do
         if ! "${DEFAULT_UNZIP}" -o "${arquivo}" >>"${LOG_ATU}" 2>&1; then
             _erro "Erro ao descompactar ${arquivo}"
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
     done
@@ -814,7 +874,7 @@ _processar_atualizacao_programas() {
 
     # Mover arquivos para diretorios corretos (helper compartilhado com pacotes)
     if ! _mover_arquivos_extraidos; then
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
@@ -824,12 +884,12 @@ _processar_atualizacao_programas() {
 
     # Arquivar .zip como .bkp em DEFAULT_PROGS_ATUAL_DIR (helper compartilhado com pacotes)
     if ! _arquivar_zips_progs_dir; then
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
     # Limpar diretorio temporario e restaurar estado
-    _cleanupAtualizacao
+    _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
 
     _exibir_mensagem_centralizada "${VERDE}" "Alterando extensao da atualizacao"
     _linha
@@ -848,7 +908,7 @@ _processar_atualizacao_pacotes() {
     local _cwd
     _cwd="$PWD"
 
-    # Cleanup via _cleanupAtualizacao (definida no nivel do modulo)
+    # Limpeza via _limpar_temp_atualizacao (definida no nivel do modulo)
 
     # Criar diretorio temporario para extracao isolada
     # Ver _processar_atualizacao_programas: o nome vem de ATU_DIR_TEMP, e nao
@@ -858,7 +918,7 @@ _processar_atualizacao_pacotes() {
     # unzip sobrescreveria so o que colide, reaproveitando um artefato velho.
     if ! _garantir_diretorio "${dir_temp_atualizacao}" recriar "diretorio temporario"; then
         _erro "Falha ao criar diretorio temporario ${dir_temp_atualizacao}" >&2
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
@@ -867,7 +927,7 @@ _processar_atualizacao_pacotes() {
     local -a _arquivos_prog=("${ARQUIVOS_PROGRAMA[@]}"); for arquivo in "${_arquivos_prog[@]}"; do
         if ! mv -f "${CFG_PORTALSAV}/${arquivo}" "${dir_temp_atualizacao}/"; then
             _erro "ERRO: Falha ao mover ${arquivo} para diretorio temporario"
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
     done
@@ -875,7 +935,7 @@ _processar_atualizacao_pacotes() {
     # Acessar diretorio temporario
     if ! cd "${dir_temp_atualizacao}"; then
         _erro "ERRO: Falha ao acessar diretorio temporario"
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
@@ -883,17 +943,17 @@ _processar_atualizacao_pacotes() {
     for arquivo in "${_arquivos_prog[@]}"; do
         if ! "${DEFAULT_UNZIP}" -o "${arquivo}" >>"${LOG_ATU}" 2>&1; then
             _erro "Erro ao descompactar ${arquivo}"
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
     done
 
     # SEGURANCA: Validar integridade pos-extracao (cada pacote deve ter gerado arquivos)
-    local arquivo_zip lista_arquivos nome_arquivo rc_pacote
+    local arquivo_zip lista_arquivos nome_arquivo rc_pacote lista_tmp
     for arquivo_zip in "${_arquivos_prog[@]}"; do
         if [[ ! -f "${arquivo_zip}" ]]; then
             _erro "Pacote nao encontrado apos extracao: ${arquivo_zip}"
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
 
@@ -905,28 +965,37 @@ _processar_atualizacao_pacotes() {
         # Filtro em puro bash (loop while-read + padrao) substitui o "awk":
         # sem fork externo por zip. O pipeline roda em condicao de "if"
         # (suprime o set -e) e PIPESTATUS[0] diferencia lister ilegivel.
+        # Temporario via mktemp (nome imprevisivel, modo 0600): o antigo
+        # "/tmp/.sav_pacote.$$" era adivinhavel pelo PID e seguivel via
+        # symlink plantado por outro usuario no /tmp compartilhado.
         lista_arquivos=""
+        lista_tmp="$(mktemp 2>/dev/null || true)"
+        if [[ -z "${lista_tmp}" ]]; then
+            _erro "Falha ao criar arquivo temporario para listar ${arquivo_zip}"
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
+            return 1
+        fi
         if "${DEFAULT_UNZIP}" -Z1 "${arquivo_zip}" 2>/dev/null | while IFS= read -r nome_arquivo; do
             if [[ "$nome_arquivo" == *.${EXTENSAO_CLASS} || "$nome_arquivo" == *.${EXTENSAO_TELAS} ]]; then
                 printf '%s\n' "$nome_arquivo"
             fi
-        done > /tmp/.sav_pacote.$$ 2>/dev/null; then
+        done > "${lista_tmp}" 2>/dev/null; then
             rc_pacote=0
         else
             rc_pacote=1
         fi
-        if [[ -f /tmp/.sav_pacote.$$ ]]; then
-            lista_arquivos=$(cat /tmp/.sav_pacote.$$ 2>/dev/null) || lista_arquivos=""
-            rm -f /tmp/.sav_pacote.$$ 2>/dev/null || true
+        if [[ -f "${lista_tmp}" ]]; then
+            lista_arquivos=$(cat "${lista_tmp}" 2>/dev/null) || lista_arquivos=""
+            rm -f -- "${lista_tmp}" 2>/dev/null || true
         fi
         if (( rc_pacote != 0 )); then
             _erro "Pacote ${arquivo_zip} nao contem arquivos .class ou .TEL validos"
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
         if [[ -z "${lista_arquivos}" ]]; then
             _erro "Pacote ${arquivo_zip} nao contem arquivos .class ou .TEL validos"
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
 
@@ -934,7 +1003,7 @@ _processar_atualizacao_pacotes() {
         while IFS= read -r nome_arquivo; do
             if [[ ! -f "${nome_arquivo}" ]]; then
                 _erro "Arquivo ${nome_arquivo} extraido do pacote ${arquivo_zip} nao encontrado"
-                _cleanupAtualizacao
+                _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
                 return 1
             fi
         done <<< "${lista_arquivos}"
@@ -959,7 +1028,7 @@ _processar_atualizacao_pacotes() {
 
     if (( ${#programas_encontrados[@]} == 0 )); then
         _erro "Nenhum arquivo .${EXTENSAO_CLASS}/.${EXTENSAO_TELAS} encontrado nos pacotes"
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
@@ -974,7 +1043,7 @@ _processar_atualizacao_pacotes() {
     # Agrupa pelo prefixo de 6 caracteres para cobrir complementos (ex.: ADVA01E).
     for prefixo_backup in "${!prefixos_backup[@]}"; do
         if ! _backup_programa_antigo "${prefixo_backup}"; then
-            _cleanupAtualizacao
+            _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
             return 1
         fi
     done
@@ -986,7 +1055,7 @@ _processar_atualizacao_pacotes() {
 
     # Mover arquivos para diretorios corretos (helper compartilhado com programas)
     if ! _mover_arquivos_extraidos; then
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
@@ -996,12 +1065,12 @@ _processar_atualizacao_pacotes() {
 
     # Arquivar .zip como .bkp em DEFAULT_PROGS_ATUAL_DIR (helper compartilhado com programas)
     if ! _arquivar_zips_progs_dir; then
-        _cleanupAtualizacao
+        _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
         return 1
     fi
 
     # Limpar diretorio temporario e restaurar estado
-    _cleanupAtualizacao
+    _limpar_temp_atualizacao "${_cwd:-}" "${dir_temp_atualizacao:-}"
 
     _exibir_mensagem_centralizada "${VERDE}" "Alterando extensao da atualizacao"
     _linha
@@ -1012,35 +1081,46 @@ _processar_atualizacao_pacotes() {
 _processar_reversao_programas() {
     _garantir_diretorio "${CFG_PORTALSAV}" criar "diretorio de recebimento" || return 1
 
+    # Fase 1: validar TODOS os backups antes de mover qualquer um. Antes,
+    # validar+mover um a um deixava os ja movidos arrastados para
+    # CFG_PORTALSAV (sem backup no lugar e sem reverter) quando um item
+    # posterior falhava. Falha de validacao/a ausencia agora nao move nada.
     local programa_indice programa arquivo_origem arquivo_anterior arquivo_destino
+    for programa_indice in "${!PROGRAMAS_SELECIONADOS[@]}"; do
+        programa="${PROGRAMAS_SELECIONADOS[$programa_indice]}"
+        arquivo_origem="${ARQUIVOS_PROGRAMA[$programa_indice]}"
+        arquivo_anterior="${DEFAULT_PROGS_DIR}/${arquivo_origem}"
+
+        if [[ ! -f "$arquivo_anterior" ]]; then
+            _erro "Backup nao encontrado para: ${programa}"
+            return 1
+        fi
+
+        # SEGURANCA: Validar integridade do backup antes de reverter
+        # Teste completo (3o parametro=1) independe de C_BACKUP_TESTE_INTEGRIDADE:
+        # reverter sobre zip nao validado nao pode depender de otimizacao do backup
+        if ! _validar_integridade_backup "$arquivo_anterior" 0 1; then
+            _erro "Backup invalido ou corrompido para ${programa}. Reversao abortada."
+            return 1
+        fi
+    done
+
+    # Fase 2: com todos validados, mover para o diretorio de recebimento.
     for programa_indice in "${!PROGRAMAS_SELECIONADOS[@]}"; do
         programa="${PROGRAMAS_SELECIONADOS[$programa_indice]}"
         arquivo_origem="${ARQUIVOS_PROGRAMA[$programa_indice]}"
         arquivo_anterior="${DEFAULT_PROGS_DIR}/${arquivo_origem}"
         arquivo_destino="${CFG_PORTALSAV}/${programa}${compilado}.zip"
 
-        if [[ -f "$arquivo_anterior" ]]; then
-            # SEGURANCA: Validar integridade do backup antes de reverter
-            # Teste completo (3o parametro=1) independe de C_BACKUP_TESTE_INTEGRIDADE:
-            # reverter sobre zip nao validado nao pode depender de otimizacao do backup
-            if ! _validar_integridade_backup "$arquivo_anterior" 0 1; then
-                _erro "Backup invalido ou corrompido para ${programa}. Reversao abortada."
-                return 1
-            fi
-
-            if ! mv -f "$arquivo_anterior" "${arquivo_destino}"; then
-                _erro "Falha ao preparar backup para reversao de ${programa}"
-                return 1
-            fi
-            # Sem "$" no indice: ARQUIVOS_PROGRAMA e' array indexada (declare -a) e
-            # programa_indice e' numerico, entao o subindice e' contexto aritmetico
-            # (SC2004). Em array associativa o "$" seria obrigatorio.
-            ARQUIVOS_PROGRAMA[programa_indice]="${programa}${compilado}.zip"
-            _exibir_mensagem_centralizada "${VERDE}" "Backup validado e preparado para reversao: ${programa}"
-        else
-            _erro "Backup nao encontrado para: ${programa}"
+        if ! mv -f "$arquivo_anterior" "${arquivo_destino}"; then
+            _erro "Falha ao preparar backup para reversao de ${programa}"
             return 1
         fi
+        # Sem "$" no indice: ARQUIVOS_PROGRAMA e' array indexada (declare -a) e
+        # programa_indice e' numerico, entao o subindice e' contexto aritmetico
+        # (SC2004). Em array associativa o "$" seria obrigatorio.
+        ARQUIVOS_PROGRAMA[programa_indice]="${programa}${compilado}.zip"
+        _exibir_mensagem_centralizada "${VERDE}" "Backup validado e preparado para reversao: ${programa}"
     done
 
     # Processar atualizacao com os arquivos revertidos
