@@ -532,8 +532,10 @@ _carregar_configuracoes() {
 
 # Configurar ambiente final
 _configurar_ambiente() {
-    if [[ ! -x "${REBUILD}" ]]; then
+    if [[ ! -e "${REBUILD}" ]]; then
         _aviso "Aviso: jutil nao encontrado em ${REBUILD}"
+    elif [[ ! -x "${REBUILD}" ]]; then
+        _aviso "Aviso: jutil nao e executavel em ${REBUILD}"
     fi
 }
 

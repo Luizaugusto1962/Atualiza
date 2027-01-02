@@ -261,6 +261,8 @@ _verificar_bloqueio_usuario() {
         agora=$(date +%s)
         local tempo_decorrido=$((agora - timestamp_bloqueio))
 
+        # CORREÇÃO: comparar tempo_decorrido com o limite de bloqueio.
+        # Se tempo_decorrido >= tempo_bloqueio, o bloqueio expirou.
         if (( tempo_decorrido < tempo_bloqueio )); then
             local tempo_restante=$((tempo_bloqueio - tempo_decorrido))
             local minutos=$((tempo_restante / 60))
@@ -601,11 +603,11 @@ _login() {
                                 _linha "=" "${VERDE}"
                                 _exibir_mensagem_centralizada "${VERDE}" "Login bem-sucedido (migracao pendente)."
                                 export usuario
+                                _remover_registro_tentativas "$usuario"
                                 _forcar_reset_senha_legado "$usuario" || {
                                     usuario=""
                                     return 1
                                 }
-                                _remover_registro_tentativas "$usuario"
                                 return 0
                             else
                                 _exibir_mensagem_centralizada "${VERMELHO}" "Senha incorreta."
